@@ -6,7 +6,9 @@ import { btn, icon, lenUnit, unitOf, toast, cx } from './controls.js';
 import { selected, isElastic, elasticOf, ultimateOf, axisOf, tabNow } from './views.js';
 import { showLoad } from './loads.js';
 import { goTo } from './panels.js';
+import { leftItems } from './files.js';
 import { usedLoads } from '../app/model.js';
+import { isEmptySection } from '../app/project.js';
 import { openDesign, openNotice } from './dialogs.js';
 import { explain, neutralAngle, refText, valueText, unmetText } from '../app/explain.js';
 import { failureText, redistribution } from '../app/analysis.js';
@@ -178,13 +180,20 @@ function BarForces(R, L) {
   return h('section', { class: 'box', key: 'bf' }, h('h3', null, 'Sforzi nelle barre', h('small', null, 'compressione positiva')), h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, 'Barra'), h('th', null, 'σ [MPa]'), h('th', null, 'N [kN]'))), h('tbody', null, R.bars.map((b, i) => h('tr', null, h('th', null, String(i + 1)), h('td', null, sig(-L.el.barStress[i])), h('td', null, sig((-L.el.barStress[i] * b.A) / 1e3, 4)))))));
 }
 
+/** All'avvio, con la sezione ancora vuota: i lavori lasciati da finestre chiuse. Gli altri sono in «Apri». */
+function Resume(s) {
+  if (!S.left.length || S.p.sections.length > 1 || !isEmptySection(s)) return null;
+  const list = leftItems();
+  return h('section', { class: 'box resume', key: 'resume' }, h('h3', null, 'Riprendi un lavoro'), list.slice(0, 3).map((q, i) => h('button', { type: 'button', key: i, onclick: q.on }, h('b', null, q.label), h('small', null, q.hint))), list.length > 3 ? h('p', { class: 'hint' }, `Altri ${list.length - 3} in «Apri».`) : null);
+}
+
 /** Sezione da completare: i passi in ordine, quelli fatti e quello da fare adesso. Un clic porta alla casella. */
 function Guide(s, R) {
   const left = new Map(R.todo.map((q) => [q.id, q.text])), first = R.todo[0], loads = usedLoads(s).some((l) => partOf(l) === R.part && ['N', 'Mx', 'My'].some((k) => l[k]));
   const steps = [left.has('only') && ['only', 'Solo barre'], left.has('tendons') && ['tendons', 'Precompressione'], left.has('mat') && ['mat', 'Materiali'], ['shape', 'Misure della sezione'], ['bars', 'Armature'], ['cover', 'Copriferro'], left.has('stirrups') && ['stirrups', 'Staffe'], ['loads', R.part === 'sle' ? 'Sollecitazioni di esercizio' : 'Sollecitazioni']].filter(Boolean), ready = !left.has('shape') && !left.has('cover');
   return h('aside', { class: 'right', 'aria-label': 'Risultati' }, h('div', { class: 'verdict wait' }, h('div', { class: 'vt' }, icon('edit', 20), h('b', null, 'Da completare')), h('p', null, first.text),
     h('ol', { class: 'steps' }, steps.map(([id, t]) => { const ok = id === 'loads' ? loads && !left.has(id) : !left.has(id); return h('li', { key: id, class: cx(ok && 'done', id === first.id && 'now') }, h('button', { type: 'button', 'aria-current': id === first.id ? 'step' : null, onclick: () => goTo(id) }, h('span', { class: 'st' }, ok ? icon('check', 12) : null), h('span', null, t))); })),
-    !left.has('bars') || left.has('shape') ? null : R.part === 'sle' ? h('p', { class: 'hint' }, 'Le armature può cercarle il programma nella parte «Sezione SLU», con «Progetta armatura».') : ready && loads ? h('div', { class: 'cta' }, btn('Progetta armatura', () => openDesign(), { primary: true, title: 'Cerca le armature che soddisfano tutte le combinazioni' })) : h('p', { class: 'hint' }, `Le armature può cercarle il programma: scrivi ${[left.has('cover') && 'il copriferro', !loads && 'le sollecitazioni'].filter(Boolean).join(' e ')}, poi «Progetta armatura».`)));
+    !left.has('bars') || left.has('shape') ? null : R.part === 'sle' ? h('p', { class: 'hint' }, 'Le armature può cercarle il programma nella parte «Sezione SLU», con «Progetta armatura».') : ready && loads ? h('div', { class: 'cta' }, btn('Progetta armatura', () => openDesign(), { primary: true, title: 'Cerca le armature che soddisfano tutte le combinazioni' })) : h('p', { class: 'hint' }, `Le armature può cercarle il programma: scrivi ${[left.has('cover') && 'il copriferro', !loads && 'le sollecitazioni'].filter(Boolean).join(' e ')}, poi «Progetta armatura».`)), Resume(s));
 }
 
 export function Results() {

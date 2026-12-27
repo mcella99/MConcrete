@@ -75,12 +75,16 @@ export async function givenFile(g) {
     return { project: { p: newProject([s]), dirty: true }, after: () => toast(sluMessage(s, notes), { time: 7000 + 6000 * notes.length }) };
   } catch (e) { return { after: () => fail(e) }; }
 }
-/** «Apri»: subito la scelta del file; se una finestra chiusa ha lasciato lavori non salvati, prima un elenco. */
+/** Lavori lasciati da finestre chiuse, dal piu' recente: nome, data e comando per riprenderli. */
+export function leftItems() {
+  const first = (q) => { try { const d = JSON.parse(q.json), n = d.sections.length; return d.sections[0].name + (n > 1 ? ` e altre ${n - 1}` : ''); } catch { return ''; } }, when = (t) => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return S.left.map((q) => ({ label: q.name || first(q) || 'Progetto senza nome', hint: when(q.t), on: () => guard(() => takeLeft(q).catch(fail)) }));
+}
+/** «Apri»: subito la scelta del file; se una finestra chiusa ha lasciato dei lavori, prima un elenco. */
 export function openMenu(e) {
   if (!S.left.length) { openFile(); return; }
-  const first = (q) => { try { return JSON.parse(q.json).sections[0].name; } catch { return ''; } }, when = (t) => new Date(t).toLocaleString('it-IT', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-  menu(e.currentTarget, [{ label: 'Apri un file…', on: openFile }, { sep: true, label: 'Lavori non salvati in un file' }, ...S.left.map((q) => ({ label: q.name || first(q) || 'Progetto senza nome', hint: when(q.t), on: () => guard(() => takeLeft(q).catch(fail)) })), { sep: true },
-    { label: 'Elimina questi lavori', danger: true, on: () => openAsk({ title: 'Eliminare i lavori non salvati?', text: S.left.length > 1 ? `Sono ${S.left.length} progetti lasciati da finestre chiuse. Non si potranno recuperare.` : 'È un progetto lasciato da una finestra chiusa. Non si potrà recuperare.', buttons: [['Annulla'], ['Elimina', dropLeft, true]] }) }]);
+  menu(e.currentTarget, [{ label: 'Apri un file…', on: openFile }, { sep: true, label: 'Riprendi un lavoro' }, ...leftItems(), { sep: true },
+    { label: 'Elimina questi lavori', danger: true, on: () => openAsk({ title: S.left.length > 1 ? `Eliminare questi ${S.left.length} lavori?` : 'Eliminare questo lavoro?', text: 'Quello che non hai salvato in un file non si potrà recuperare. I file già salvati restano dove sono.', buttons: [['Annulla'], ['Elimina', dropLeft, true]] }) }]);
 }
 function addSlu(text, name) {
   const { section: s, notes } = sectionFromSlu(text, name);

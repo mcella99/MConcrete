@@ -157,15 +157,15 @@ export function openProject(p, file = {}) {
 export async function takeLeft(q) {
   S.left = S.left.filter((x) => x !== q);
   if (!disk.get(SLOT + q.id) || !(await lock(q.id, { keep: false }))) throw new Error('Questo progetto è già aperto in un’altra finestra.');
-  openProject(parseProject(q.json), { name: q.name || '', dirty: true, handle: await files('readonly', (o) => o.get(q.id)) });
+  openProject(parseProject(q.json), { name: q.name || '', dirty: !!q.dirty, handle: await files('readonly', (o) => o.get(q.id)) });
   drop(q.id);
 }
 function drop(id) { disk.del(SLOT + id); files('readwrite', (o) => o.delete(id)); }
 export function dropLeft() { for (const q of S.left) drop(q.id); S.left = []; redraw(); }
 
 /**
- * Avvio. Una pagina ricaricata riprende dal proprio posto; altrimenti si apre il progetto dato
- * oppure l'ultimo lasciato da una finestra chiusa. Restituisce { note, resumed }.
+ * Avvio. Una pagina ricaricata riprende dal proprio posto; altrimenti si apre il progetto dato oppure
+ * la sezione vuota, e i lavori delle finestre chiuse restano da riprendere (S.left). Restituisce { note, resumed }.
  */
 export async function start(given) {
   const pr = disk.get(PREF);
@@ -177,15 +177,14 @@ export async function start(given) {
   if (mine) lock(mine.id, { wait: true });
   else {
     if (given) { try { S.p = given.p || parseProject(given.text); S.file = { name: given.name || '', handle: null, dirty: !!given.dirty }; } catch (e) { note = e.message; } }
-    // un progetto senza nome e mai modificato (per esempio il modello con cui partivano le versioni fino alla 1.2) non si riprende: si parte dalla sezione vuota
-    if (!S.p) for (const q of all) if ((q.dirty || q.name) && (await lock(q.id)) && use(q)) break;
-    if (!S.slot) { S.slot = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); lock(S.slot); }
+    S.slot = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); lock(S.slot);
     S.p ||= newProject();
     try { sessionStorage.setItem(WIN, S.slot); } catch { /* memoria non disponibile */ }
   }
   const f = S.file; files('readonly', (o) => o.get(S.slot)).then((h) => { if (h) f.handle = h; });
-  // delle finestre chiuse restano solo i lavori non salvati in un file, al massimo gli ultimi dieci
-  for (const q of all) if (q.id !== S.slot && (await lock(q.id, { keep: false }))) { if (q.dirty && S.left.length < 10) S.left.push(q); else drop(q.id); }
+  // delle finestre chiuse restano i lavori non salvati in un file, al massimo gli ultimi venti, e l'ultimo progetto aperto da un file
+  const blank = (q) => { try { return parseProject(q.json).sections.every(isEmptySection); } catch { return false; } };
+  for (const q of all) if (q.id !== S.slot && (await lock(q.id, { keep: false }))) { if ((q.dirty || (q.name && !S.left.length)) && S.left.length < 20 && !blank(q)) S.left.push(q); else drop(q.id); }
   return { note, resumed: !!mine };
 }
 export function setPrefs(fn) { fn(S.prefs); disk.set(PREF, JSON.stringify(S.prefs)); redraw(); }

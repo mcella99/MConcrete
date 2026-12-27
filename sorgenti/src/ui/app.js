@@ -101,5 +101,4 @@ export async function boot() {
   if (S.prefs.notice === NOTICE_V) ready(); else openNotice(ready);
   if (note) setTimeout(() => toast(note, { error: true }), 300);
   else if (g.after && !resumed) setTimeout(g.after, 100);
-  else if (S.left.length && !resumed) setTimeout(() => toast('Una finestra chiusa ha lasciato lavori non salvati in un file: li trovi in «Apri».', { time: 7000 }), 300);
 }

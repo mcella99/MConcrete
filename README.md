@@ -8,6 +8,15 @@ Verifica di sezioni in cemento armato secondo le NTC 2018 e la Circolare 7/2019:
 
 ## Scaricare il programma
 
+> **Windows o l'antivirus possono bloccare `MConcrete.exe`.** È un programma nuovo, gratuito e senza firma digitale, che è a pagamento: per questo non lo riconoscono ancora.
+>
+> - **Se compare «PC protetto da Windows»:** premi «Ulteriori informazioni», poi «Esegui comunque».
+> - **Se l'antivirus lo ferma o chiede conferma:** scegli tu se consentirlo. Non serve disattivare l'antivirus.
+> - **Se non si apre subito:** la prima volta il controllo può durare circa un minuto. Fai doppio clic una volta sola e aspetta.
+> - **Se preferisci non eseguirlo:** apri `MConcrete.html` con Edge o Chrome. È lo stesso programma, senza eseguibile.
+>
+> Il codice è tutto pubblico in questa pagina. Scarica MConcrete solo da qui.
+
 Vai all'[ultima versione](../../releases/latest) e scarica uno di questi file:
 
 | File | A che cosa serve |
@@ -18,9 +27,7 @@ Vai all'[ultima versione](../../releases/latest) e scarica uno di questi file:
 | `Calcoli svolti MConcrete.pdf` | Tutti i conti che fa il programma, passaggio per passaggio: una trave e un pilastro rettangolari, SLU e SLE, con formule, numeri e paragrafi di norma. |
 | `MConcrete-1.12.0.zip` | Tutto insieme, con un esempio per ogni tipo di verifica. |
 
-**Al primo avvio può passare circa un minuto** prima che si apra la finestra: l'antivirus controlla il file, che è nuovo. Fai doppio clic una volta sola e aspetta. Dalle volte successive parte subito.
-
-L'eseguibile non ha una firma digitale: Windows può mostrare un avviso o bloccarlo. In quel caso, o se la finestra resta nera, usa `MConcrete.html`. Nella pagina della versione trovi le impronte SHA-256, per controllare che i file siano quelli originali.
+Nella pagina della versione trovi le impronte SHA-256, per controllare che i file siano quelli originali.
 
 Gli aggiornamenti non sono automatici: quando esce una versione nuova va scaricata da qui.
 

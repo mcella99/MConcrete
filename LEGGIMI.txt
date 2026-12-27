@@ -27,8 +27,10 @@ AVVIO
   il file, che è nuovo. Fai doppio clic una volta sola e aspetta. Dalle volte successive parte
   subito. Succede di nuovo dopo ogni aggiornamento.
 
-  Il programma non ha una firma digitale, quindi Windows può mostrare un avviso o bloccarlo. In
-  quel caso, o se la finestra resta nera, chiudilo e apri MConcrete.html con Edge o Chrome: è lo
+  Windows può mostrare «PC protetto da Windows» e l'antivirus può chiedere conferma: il programma è
+  nuovo e non ha una firma digitale. Se lo hai scaricato da github.com/mcella99/MConcrete premi
+  «Ulteriori informazioni» e poi «Esegui comunque».
+  Se preferisci non farlo, o se la finestra resta nera, apri MConcrete.html con Edge o Chrome: è lo
   stesso programma, dentro una scheda del browser.
 
 
@@ -95,7 +97,8 @@ FILE
   di un progetto, conferma con Consenti.
 
   Il lavoro in corso si salva anche da solo, sul tuo computer, nella cartella
-  %LOCALAPPDATA%\MConcrete: riaprendo il programma si riparte da lì.
+  %LOCALAPPDATA%\MConcrete. Il programma parte sempre dalla sezione vuota: gli ultimi venti lavori
+  non salvati in un file si riprendono da «Riprendi un lavoro», a destra, oppure da «Apri».
   Per disinstallare elimina quella cartella e la cartella del programma.
 
 
@@ -257,6 +260,8 @@ NOVITÀ DELLA 1.12.0
     nella parte «Sezione SLE».
   - Nuovo documento «Calcoli svolti MConcrete.pdf»: tutti i conti di una trave e di un pilastro
     rettangolari, SLU e SLE, svolti a mano e confrontati con il programma.
+  - Il programma parte sempre dalla sezione vuota. L'ultimo lavoro si riprende con un clic, a destra
+    o da «Apri».
   - La parte SLU dà gli stessi risultati della 1.11.0.
 
 
