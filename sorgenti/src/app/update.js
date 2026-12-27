@@ -1,7 +1,7 @@
 // Avviso di aggiornamento: confronta la versione in uso con quelle pubblicate su GitHub.
 // Qui solo la logica, senza rete. Si legge e basta: nessun dato del progetto esce dal computer.
 
-export const REPO = 'mcella99/MConcrete';
+export const REPO = 'mconcrete-app/MConcrete';
 export const API = `https://api.github.com/repos/${REPO}/releases?per_page=30`;
 export const PAGE = `https://github.com/${REPO}/releases/latest`; // l'indirizzo da aprire e' fisso, mai preso dalla risposta
 
