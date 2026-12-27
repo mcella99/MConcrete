@@ -1,0 +1,12 @@
+{
+  "name": "mconcrete",
+  "version": "1.12.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "description": "Verifica e progetto delle armature di sezioni in cemento armato (NTC 2018)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"test/**/*.test.js\"",
+    "build": "node build.mjs"
+  }
+}

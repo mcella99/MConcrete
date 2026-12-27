@@ -1,0 +1,213 @@
+{
+ "app": "MConcrete",
+ "format": 1,
+ "info": {
+  "title": "",
+  "author": "",
+  "client": "",
+  "notes": ""
+ },
+ "units": "cm",
+ "active": 0,
+ "sections": [
+  {
+   "name": "Pilastro 40×60",
+   "notes": "",
+   "kind": "deviata",
+   "axis": "x",
+   "shape": {
+    "type": "rect",
+    "b": 400,
+    "h": 600
+   },
+   "concrete": {
+    "cls": "C28/35",
+    "fck": 28,
+    "gammaC": 1.5,
+    "alphaCC": 0.85,
+    "existing": false,
+    "fcm": 28,
+    "FC": 1.2,
+    "fcd": null,
+    "ec2": null,
+    "ecu": null
+   },
+   "steel": {
+    "name": "B450C",
+    "fyk": 450,
+    "ftk": 540,
+    "euk": 0.075,
+    "k": 1.15,
+    "Es": 200000,
+    "gammaS": 1.15,
+    "law": "epp",
+    "existing": false,
+    "FC": 1.2,
+    "fyd": null,
+    "eud": null
+   },
+   "tendonSteel": {
+    "name": "Trefolo",
+    "fyk": 1620,
+    "ftk": 1860,
+    "Es": 200000,
+    "gammaS": 1.15,
+    "fyd": null,
+    "eud": 0.01
+   },
+   "cover": 35,
+   "bars": {
+    "mode": "perimeter",
+    "layers": [
+     {
+      "pos": "top",
+      "n": 2,
+      "phi": 16
+     },
+     {
+      "pos": "bottom",
+      "n": 4,
+      "phi": 16
+     }
+    ],
+    "perimeter": {
+     "nb": 3,
+     "nh": 4,
+     "phiC": 20,
+     "phiB": 18,
+     "phiH": 18
+    },
+    "ring": {
+     "n": 8,
+     "phi": 20,
+     "dc": null
+    },
+    "contour": {
+     "phi": 16,
+     "step": 200
+    },
+    "free": []
+   },
+   "tendons": [],
+   "stirrups": {
+    "phi": 8,
+    "s": 180,
+    "sc": 80,
+    "legsY": 2,
+    "legsX": 2,
+    "tiesB": 1,
+    "tiesH": 2,
+    "spiral": false
+   },
+   "loads": [
+    {
+     "name": "Mx prevalente",
+     "type": "SLU",
+     "N": 1200,
+     "Mx": 280,
+     "My": 80,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "My prevalente",
+     "type": "SLU",
+     "N": 650,
+     "Mx": -150,
+     "My": 140,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Gravitazionale",
+     "type": "SLU",
+     "N": 1900,
+     "Mx": 60,
+     "My": 40,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Rara",
+     "type": "RARA",
+     "N": 850,
+     "Mx": 195,
+     "My": 55,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Freq.",
+     "type": "FREQ",
+     "N": 780,
+     "Mx": 158,
+     "My": 45,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Q.p.",
+     "type": "QP",
+     "N": 750,
+     "Mx": 142,
+     "My": 40,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    }
+   ],
+   "sel": 0,
+   "opts": {
+    "ref": "baricentro",
+    "xN": 0,
+    "yN": 0,
+    "path": "N",
+    "nMode": "unico",
+    "nHom": 15,
+    "nP": 6,
+    "EsE": 210000,
+    "rh": 75,
+    "t0": 30,
+    "phiC": null,
+    "eshC": null,
+    "env": "ordinarie",
+    "kt": 0.4,
+    "cotMin": 1,
+    "cotMax": 2.5,
+    "gammaQ": 1.5,
+    "onlyBars": false,
+    "tension": false,
+    "dg": 20,
+    "shift": false,
+    "details": true,
+    "net": true,
+    "crackNtc": true,
+    "plate": false,
+    "life": 50,
+    "coverTol": 10
+   },
+   "member": {
+    "type": "pilastro",
+    "cd": "statico",
+    "base": false,
+    "zone": true,
+    "lp": 3000,
+    "cantilever": false,
+    "L0x": 3000,
+    "L0y": 3000,
+    "second": "curvatura",
+    "phiEf": 0,
+    "q0": 3.9,
+    "T1": null,
+    "TC": null,
+    "Vg": 0,
+    "sle": true
+   }
+  }
+ ]
+}

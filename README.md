@@ -1,0 +1,92 @@
+<h1><picture><source media="(prefers-color-scheme: dark)" srcset="sorgenti/launcher/logo-scuro.svg"><img src="sorgenti/launcher/logo-chiaro.svg" alt="MConcrete" width="420"></picture></h1>
+
+Verifica di sezioni in cemento armato secondo le NTC 2018 e la Circolare 7/2019: resistenza a flessione retta, pressoflessione retta e deviata; tensioni, fessurazione e curvatura in esercizio. È gratuito, funziona su Windows, non va installato e si usa anche senza rete.
+
+> **Solo per confronto e predimensionamento.** MConcrete non sostituisce il calcolo strutturale né le verifiche del progettista. Può contenere errori ed è fornito senza alcuna garanzia. Leggi l'[avvertenza completa](AVVERTENZA.md) prima di usarlo.
+
+![Finestra di MConcrete con una trave in flessione retta](sorgenti/manuale/finestra.png)
+
+## Scaricare il programma
+
+Vai all'[ultima versione](../../releases/latest) e scarica uno di questi file:
+
+| File | A che cosa serve |
+|---|---|
+| `MConcrete.exe` | Il programma. Si apre con un doppio clic. Serve Edge o Chrome, già presenti in quasi tutti i computer. |
+| `MConcrete.html` | Lo stesso programma in una scheda del browser, senza eseguibile. |
+| `Manuale MConcrete.pdf` | Tutti i comandi, con un esempio passo per passo. |
+| `Calcoli svolti MConcrete.pdf` | Tutti i conti che fa il programma, passaggio per passaggio: una trave e un pilastro rettangolari, SLU e SLE, con formule, numeri e paragrafi di norma. |
+| `MConcrete-1.12.0.zip` | Tutto insieme, con un esempio per ogni tipo di verifica. |
+
+**Al primo avvio può passare circa un minuto** prima che si apra la finestra: l'antivirus controlla il file, che è nuovo. Fai doppio clic una volta sola e aspetta. Dalle volte successive parte subito.
+
+L'eseguibile non ha una firma digitale: Windows può mostrare un avviso o bloccarlo. In quel caso, o se la finestra resta nera, usa `MConcrete.html`. Nella pagina della versione trovi le impronte SHA-256, per controllare che i file siano quelli originali.
+
+Gli aggiornamenti non sono automatici: quando esce una versione nuova va scaricata da qui.
+
+## Aggiornamenti
+
+All'avvio MConcrete legge da GitHub se è uscita una versione nuova e, se c'è, mostra le novità. Non invia sezioni, progetti o altri dati scritti nel programma. L'avviso si spegne dal pulsante «?».
+
+## Che cosa calcola
+
+**Sezione SLU**
+
+- **Flessione retta:** momento resistente con N = 0.
+- **Pressoflessione retta:** momento resistente all'N di ogni combinazione e dominio N–M.
+- **Pressoflessione deviata:** asse neutro inclinato, dominio Mx–My e superficie in 3D.
+- **Momento-curvatura:** comportamento fino alla rottura, curvatura ultima e duttilità della sezione, come informazione.
+- **Limiti normativi:** interferro, copriferro, armature minime e massime, staffe, per sezioni non sismiche. Sono segnalati a parte, con il paragrafo, e non cambiano la resistenza calcolata.
+- **Progetto dell'armatura:** cerca le barre che soddisfano tutte le combinazioni ultime.
+
+**Sezione SLE**
+
+- **Tensioni** nel calcestruzzo e nell'acciaio.
+- **Fessurazione:** momento di decompressione, momento di formazione, apertura delle fessure.
+- **Deformazione della sezione:** curvatura a breve e a lungo termine, con viscosità e ritiro.
+
+![Tensioni e area efficace della stessa trave in esercizio](sorgenti/manuale/esercizio.png)
+
+Legge i propri progetti (`.mconcrete`), i disegni `.dxf`, le combinazioni da Excel o CSV e i file `.slu` di VcaSlu.
+
+**In via di sviluppo**, chiusi con un lucchetto: taglio e torsione, freccia, snellezza e secondo ordine, verifiche di duttilità, confinamento con le staffe, zone sismiche (CD"A", CD"B" e combinazioni SLV), gerarchia delle resistenze, strutture esistenti, precompressione, pali e gruppi di barre. L'esito «Verificata» non li comprende.
+
+**Non calcola** nodi, pareti, piastre, punzonamento, vibrazioni ed effetti del fuoco.
+
+## Basi del calcolo
+
+- Le sezioni restano piane, le barre sono perfettamente aderenti e il calcestruzzo teso non reagisce, salvo dove la norma chiede la sezione integra (formazione delle fessure, curvatura).
+- Allo stato limite ultimo il calcestruzzo segue il legame parabola-rettangolo, l'acciaio quello elastico-plastico delle NTC 2018.
+- Le risultanti del calcestruzzo sono integrate sul contorno della sezione, senza dividerla in strisce o fibre. L'asse neutro si cerca nella direzione del momento assegnato.
+
+Ogni passaggio si può controllare in `Calcoli svolti MConcrete.pdf`, fra i file da scaricare: i conti sono svolti a mano e messi accanto ai risultati del programma. Precisione, ipotesi e confronti con altri programmi sono descritti in [LEGGIMI.txt](LEGGIMI.txt). Le prove automatiche sono in [`sorgenti/test`](sorgenti/test).
+
+## Segnalare un errore
+
+Apri una segnalazione nella scheda **Issues** e indica versione, dati della sezione, risultato ottenuto e risultato atteso, con il modo in cui lo hai calcolato. Se alleghi un progetto `.mconcrete`, togli prima i nomi di committenti e opere: la pagina è pubblica.
+
+## Costruire il programma dai sorgenti
+
+Servono Windows e Node.js. Non ci sono altre dipendenze.
+
+```
+cd sorgenti
+npm test
+node launcher/exe.mjs
+```
+
+Il secondo comando esegue le prove. Il terzo crea `MConcrete.exe`, `MConcrete.html` e gli esempi.
+
+## Progetto indipendente
+
+Codice e metodo di calcolo sono scritti da zero, sulla base delle NTC 2018 e della Circolare 7/2019. MConcrete non è collegato ad altri programmi né ai loro autori. I programmi citati appartengono ai rispettivi autori e sono nominati solo per i confronti e per la lettura dei file.
+
+## Licenza
+
+Copyright © 2026 l'autore di MConcrete.
+
+MConcrete è un software libero, distribuito con la [licenza GNU GPL](LICENSE), versione 3 o successiva: si può usare, copiare e modificare, ma chi distribuisce una versione modificata deve renderne disponibile il codice con la stessa licenza. È distribuito **senza alcuna garanzia**.
+
+---
+
+*MConcrete checks reinforced concrete sections according to the Italian building code (NTC 2018): bending and axial resistance, service stresses, crack width and curvature. The interface is in Italian. For comparison and preliminary design only.*

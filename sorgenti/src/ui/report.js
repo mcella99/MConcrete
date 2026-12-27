@@ -1,0 +1,147 @@
+// Relazione delle verifiche: pagine A4 con dati, disegni, formule con i numeri e tabelle. Si stampa o si salva in PDF.
+
+import { h, rich } from './vdom.js';
+import { S, ensure, setPrefs, redraw, update, notReady } from './store.js';
+import { btn, check, icon, cx } from './controls.js';
+import { drawing } from './files.js';
+import { dataMK, loadName, momentsOf } from './charts.js';
+import { crackRows, curvRows, mkNotes, mkRows } from './results.js';
+import { explain, drawingRules, refText, valueText, unmetText } from '../app/explain.js';
+import { LOAD_TYPES, describeShape, SHAPES } from '../app/model.js';
+import { barSummary } from '../app/rebar.js';
+import { fmt, plain, sig } from '../app/format.js';
+import { NOTICE, NOTICE_SHORT } from '../app/notice.js';
+import { LOCK, NOT_CHECKED, PARTS as APP, isSeismic, partOf, scoped } from '../app/scope.js';
+
+const PARTS = [['data', 'Dati e materiali'], ['loads', 'Sollecitazioni'], ['checks', 'Verifiche con formule'], ['charts', 'Disegni e grafici'], ['curv', 'Momento–curvatura'], ['detail', 'Limiti normativi'], ['method', 'Metodo e riferimenti']];
+/** Parti del programma da mettere nella relazione. */
+const WHICH = [['slu', 'Sezione SLU: resistenza'], ['sle', 'Sezione SLE: tensioni, fessure, curvatura']];
+const DEF = { slu: true, sle: true, data: true, loads: true, checks: true, charts: true, curv: false, detail: true, method: true, all: false };
+const opts = () => ({ ...DEF, ...S.prefs.report });
+
+export function openReport() { S.report = true; redraw(); setTimeout(() => { const el = document.querySelector('.rep-bar .primary'); if (el) el.focus(); }, 60); }
+export function closeReport() { S.report = false; redraw(); }
+
+const cm = (v, d = 1) => fmt(v / 10, d), kv = (rows) => h('table', { class: 'rkv' }, h('tbody', null, rows.filter(Boolean).map(([a, b]) => h('tr', null, h('th', null, rich(a)), h('td', null, rich(b))))));
+const ENV = { ordinarie: 'ordinarie', aggressive: 'aggressive', 'molto aggressive': 'molto aggressive' };
+
+/** Il tipo di verifica in una frase. */
+const kindText = ({ kind: k }) => `${k.label}: ${{ retta: `N = 0, solo M_{${k.axis}}`, presso: `N e M_{${k.axis}}`, deviata: 'N, M_{x} e M_{y} insieme' }[k.id]}`;
+
+function dataPart(s, R) {
+  const c = R.mat.concrete, a = R.mat.steel, st = s.stirrups, m = s.member, P = R.props, seis = isSeismic(s), g = s.shape;
+  const quote = SHAPES[g.type].params.length ? SHAPES[g.type].params.filter(([k]) => g[k] > 0).map(([k, , sy]) => `${sy.replace(/_(\w)/, '_{$1}')} = ${k === 'nv' ? g[k] : cm(g[k]) + ' cm'}`).join(', ') : `${fmt((P.xmax - P.xmin) / 10, 1)} × ${fmt((P.ymax - P.ymin) / 10, 1)} cm di ingombro`;
+  const layers = s.bars.mode === 'layers' ? s.bars.layers.filter((l) => l.n > 0 || l.As > 0).map((l) => `${{ top: 'superiore', bottom: 'inferiore', side: 'di parete (per lato)', y: `a d = ${cm(l.y || 0)} cm` }[l.pos]} ${l.As > 0 ? `${fmt(l.As / 100, 2)} cm^{2}` : `${l.n}φ${l.phi}${l.n2 > 0 ? ` + ${l.n2}φ${l.phi2}` : ''}`}`).join('; ') : barSummary(R.bars);
+  return h('section', null, h('h2', null, 'Dati'), h('div', { class: 'r2' }, h('div', null, drawing('section', 330, 300, { s, R, show: { dims: true, labels: true, axes: false, stress: false, diagrams: false }, L: null })),
+    kv([['Forma', R.onlyBars ? 'Solo barre, senza calcestruzzo' : describeShape(s)], R.onlyBars ? null : ['Dimensioni', quote], R.onlyBars ? null : ['Area del calcestruzzo', `${fmt(P.A / 100, 1)} cm^{2}`], ['Armatura longitudinale', layers || 'nessuna'], ['A_{s}', `${fmt(R.reb.As / 100, 2)} cm^{2}${P.A ? ` (${fmt((R.reb.As / P.A) * 100, 2)}%)` : ''}`], R.onlyBars ? null : ['Copriferro netto', `${cm(s.cover)} cm`],
+      R.onlyBars ? null : ['Staffe', st.phi > 0 ? `φ${st.phi} ogni ${cm(st.s, st.s % 10 ? 1 : 0)} cm${seis ? `, ogni ${cm(st.sc, st.sc % 10 ? 1 : 0)} cm in zona dissipativa` : ''}; bracci: ${R.reb.legsY} verticali, ${R.reb.legsX} orizzontali` : st.phi === null ? 'non inserite' : 'assenti'], ...tendonRows(R),
+      R.onlyBars ? null : ['Tipo di verifica', kindText(R)], R.onlyBars ? null : ['Elemento', `${{ trave: 'trave', pilastro: 'pilastro', generica: 'sola sezione' }[m.type]}${LOCK.seismic ? '' : `, ${{ statico: 'non sismico', ND: 'non dissipativo', B: 'classe di duttilità B', A: 'classe di duttilità A' }[m.cd]}`}`], R.onlyBars ? null : ['Condizioni ambientali', ENV[s.opts.env] + (s.opts.details && s.member.type !== 'generica' ? `; vita nominale ${s.opts.life} anni, tolleranza di posa ${fmt(s.opts.coverTol, 0)} mm${s.opts.plate ? ', elemento a piastra' : ''}` : '')]])),
+  R.onlyBars ? null : h('div', { class: 'r2 mats' }, h('div', null, h('h3', null, `Calcestruzzo ${s.concrete.existing ? 'esistente' : c.name}`), kv([s.concrete.existing ? ['Resistenza media', `f_{cm} = ${fmt(s.concrete.fcm, 1)} MPa, FC = ${fmt(s.concrete.FC, 2)}`] : ['Resistenza caratteristica', `f_{ck} = ${fmt(c.fck, 1)} MPa`],
+    ['Resistenza di calcolo', s.concrete.fcd ? `f_{cd} = ${fmt(c.fcd, 2)} MPa (imposta)` : s.concrete.existing ? `f_{cd} = f_{cm}/(FC·γ_{c}) = ${fmt(c.fcd, 2)} MPa` : `f_{cd} = α_{cc}·f_{ck}/γ_{c} = ${fmt(c.alphaCC, 2)}·${fmt(c.fck, 0)}/${fmt(c.gammaC, 2)} = ${fmt(c.fcd, 2)} MPa`], ['Trazione media', `f_{ctm} = ${fmt(c.fctm, 2)} MPa`], ['Legame', `parabola-rettangolo, ε_{c2} = ${fmt(c.ec2 * 1e3, 2)}‰, ε_{cu} = ${fmt(c.ecu * 1e3, 2)}‰`]])),
+  h('div', null, h('h3', null, `Acciaio ${a.name}`), kv([['Snervamento', `f_{yk} = ${fmt(a.fyk, 0)} MPa${s.steel.existing ? `, FC = ${fmt(s.steel.FC, 2)}` : ''}`], ['Resistenza di calcolo', `f_{yd} = ${s.steel.fyd ? `${fmt(a.fyd, 1)} MPa (imposta)` : `f_{yk}/${s.steel.existing ? '(FC·γ_{s})' : 'γ_{s}'} = ${fmt(a.fyd, 1)} MPa`}`], ['Modulo elastico', `E_{s} = ${fmt(a.Es, 0)} MPa`], ['Legame', `${a.law === 'bil' ? 'bilineare con incrudimento' : 'elastico-perfettamente plastico'}, ε_{ud} = ${fmt(a.eud * 100, 2)}%`]]))));
+}
+
+/** Cavi: numero, area, tensione iniziale e acciaio. */
+function tendonRows(R) {
+  const T = R.tendons, t = R.mat.tendonSteel; if (!T.length) return [];
+  const sp = [...new Set(T.map((q) => Math.round(q.sp)))].sort((a, b) => a - b);
+  return [['Cavi', `${T.length}, area totale ${fmt(T.reduce((v, q) => v + q.A, 0), 0)} mm^{2}, tensione iniziale ${sp.length > 1 ? `da ${sp[0]} a ${sp[sp.length - 1]}` : sp[0]} MPa`], ['Acciaio dei cavi', `f_{p(0,1)k} = ${fmt(t.fyk, 0)} MPa, f_{p,yd} = ${fmt(t.fyd, 0)} MPa`]];
+}
+
+/** all = risultati delle parti incluse: ogni combinazione prende l'esito dalla sua. */
+function loadsPart(s, all) {
+  const parts = all.map((q) => q.part), R = { ...all[0], loads: all[0].loads.map((L, i) => ((all.find((q) => q.part === partOf(L.load)) || all[0]).loads[i])).filter((L) => all[0].onlyBars || parts.includes(partOf(L.load))) };
+  const any = (k) => R.loads.some((L) => L.load[k]), M1 = R.kind && R.kind.id !== 'deviata' && R.kind.axis === 'y' ? 'My' : 'Mx', cols = [['N', 'N [kN]'], ['Mx', 'M_{x} [kNm]'], ['My', 'M_{y} [kNm]'], ['Vy', 'V_{y} [kN]'], ['Vx', 'V_{x} [kN]'], ['T', 'T [kNm]']].filter(([k]) => k === 'N' || k === M1 || any(k)), MAX = 400;
+  return h('section', null, h('h2', null, 'Sollecitazioni'), R.onlyBars ? null : h('p', null, rich(kindText(R) + '.')), h('p', null, 'N positivo di compressione; M', h('sub', null, 'x'), ' positivo se comprime il lembo superiore, M', h('sub', null, 'y'), ` il lembo destro.${R.onlyBars ? '' : ' Il coefficiente è il rapporto fra domanda e capacità.'}`),
+    h('table', { class: 'rt' }, h('thead', null, h('tr', null, h('th', { class: 'tx' }, 'Combinazione'), h('th', { class: 'tx' }, 'Tipo'), cols.map(([, t]) => h('th', null, rich(t))), R.onlyBars ? null : [h('th', null, 'Coefficiente'), h('th', { class: 'tx' }, 'Esito')])), h('tbody', null, R.loads.slice(0, MAX).map((L) => h('tr', null, h('td', { class: 'tx' }, loadName(L.load, L.index)), h('td', { class: 'tx' }, LOAD_TYPES[L.load.type].label), cols.map(([k]) => h('td', null, (plain(L.load[k], 2) || '0').replace('-', '−'))), R.onlyBars ? null : [h('td', null, L.items.length ? fmt(L.ratio, 2) : '–'), h('td', { class: cx('tx', L.items.length && !L.ok && 'no') }, L.items.length ? (L.ok ? 'verificata' : 'non verificata') : '–')])))),
+    R.loads.length > MAX ? h('p', null, `Sono riportate le prime ${MAX} combinazioni su ${R.loads.length}.`) : null);
+}
+
+function checksPart(s, R, skipDetail) {
+  return h('section', null, h('h2', null, R.part === 'sle' ? 'Verifiche di esercizio' : 'Verifiche allo stato limite ultimo'), h('p', null, 'Per ogni verifica è riportata la combinazione più gravosa.'), R.warnings.length ? h('div', { key: 'warn' }, h('h3', null, 'Avvertenze'), h('ul', null, R.warnings.map((w) => h('li', null, rich(w))))) : null, R.groups.filter((g) => !(skipDetail && g.id === 'detail')).filter((g) => g.id !== 'detail').map((g) => h('div', { key: g.id }, h('h3', null, g.title), g.items.map((q) => h('div', { class: 'chk', key: q.id },
+    h('div', { class: 'ch' }, h('b', null, rich(q.label)), h('span', { class: 'rf' }, [q.ref ? refText(q.ref) : '', q.load != null ? loadName(R.loads[q.load].load, q.load) : ''].filter(Boolean).join(', ')), h('span', { class: cx('es', !q.ok && !q.advisory && 'no') }, rich(valueText(q)), ` → ${fmt(q.ratio, 2)} ${q.ok ? 'verificata' : q.advisory ? '(indicativa)' : 'NON VERIFICATA'}`)), explain(q, s, R).map((t) => h('p', null, rich(t))))))));
+}
+
+function detailPart(s, R) {
+  const g = R.groups.find((q) => q.id === 'detail'), rules = drawingRules(s, R), node = R.anchorage && R.anchorage.some((q) => q.nodeGood); if (!g) return null;
+  return h('section', null, h('h2', null, 'Limiti normativi e dettagli costruttivi'), h('p', null, 'Regole su armature, copriferro, interferro e dimensioni. Non entrano nel calcolo della resistenza, fatto con la sezione così com’è.'), h('table', { class: 'rt' }, h('thead', null, h('tr', null, h('th', { class: 'tx' }, 'Regola'), h('th', { class: 'tx' }, 'Riferimento'), h('th', null, 'Valore e limite'), h('th', { class: 'tx' }, 'Esito'))), h('tbody', null, g.items.map((q) => h('tr', { key: q.id }, h('td', { class: 'tx' }, rich(q.label)), h('td', { class: 'tx' }, refText(q.ref)), h('td', { class: 'nw' }, rich(valueText(q))), h('td', { class: cx('tx nw', !q.ok && !q.advisory && 'lm') }, q.ok ? 'rispettato' : q.advisory ? 'indicativo' : 'NON rispettato'))))),
+    rules.length ? [h('h3', null, 'Da rispettare nei disegni, non controllato dal programma'), h('ul', null, rules.map((t) => h('li', null, rich(t))))] : null,
+    R.anchorage && R.anchorage.length ? [h('h3', null, 'Lunghezze di ancoraggio, barre ad aderenza migliorata (par. 4.1.2.3.10)'), h('table', { class: 'rt nar' }, h('thead', null, h('tr', null, h('th', null, 'φ'), h('th', null, rich('f_{bd} [MPa]')), h('th', null, 'Buona aderenza [cm]'), h('th', null, 'Altra posizione [cm]'), node ? [h('th', null, 'Nel nodo, buona [cm]'), h('th', null, 'Nel nodo, altra [cm]')] : null)), h('tbody', null, R.anchorage.map((q) => h('tr', null, h('td', null, String(q.d)), h('td', null, fmt(q.fbd, 2)), h('td', null, cm(q.good, 0)), h('td', null, cm(q.poor, 0)), node ? [h('td', null, cm(q.nodeGood, 0)), h('td', null, cm(q.nodePoor, 0))] : null)))),
+      node ? h('p', null, rich('Nel nodo: tensione 1,25·f_{yk}, lunghezza dal filo del pilastro compresi i primi 6 diametri (par. 7.4.6.2.1).')) : null, R.anchorPull ? h('p', null, 'Lunghezze aumentate del 50%: il pilastro è teso in una combinazione sismica (par. 7.4.6.2.2).') : null] : null);
+}
+
+function chartsPart(s, R) {
+  const L = govern(R), uls = R.loads.find((l) => l.flex), k = R.kind, biax = k.id === 'deviata' && R.loads.some((l) => l.flex && Math.abs(l.load.My) > 0);
+  if (!R.sec) return null;
+  const q = momentsOf(R, L ? L.index : 0), ax = k.id === 'deviata' ? 'x' : k.axis;
+  return h('section', null, h('h2', null, k.check),
+    L ? h('div', { class: 'fig' }, drawing('section', 690, 330, { s, R, L, show: { dims: true, labels: true, axes: false, stress: true, diagrams: true } }), h('p', { class: 'cap' }, `Stato della sezione per la combinazione ${loadName(L.load, L.index)}.`)) : null,
+    q && k.id !== 'deviata' ? h('p', null, rich(`${k.id === 'retta' ? 'Con N = 0' : `Con N = ${sig(q.N, 4)} kN`}: M_{Rd,${ax}} = ${[q.free ? q.free.p : q[ax + 'p'], q.free ? q.free.n : q[ax + 'n']].map((v) => (v ? sig(v.M, 4) : '–')).join(' / ')} kNm (positivo / negativo).${q.free ? ' Sezione non simmetrica: l’asse neutro è libero di inclinarsi.' : ''}`)) : q ? h('p', null, rich(`Con N = ${sig(q.N, 4)} kN: M_{Rd,x} = ${q.xp ? sig(q.xp.M, 4) : '–'} / ${q.xn ? sig(q.xn.M, 4) : '–'} kNm, M_{Rd,y} = ${q.yp ? sig(q.yp.M, 4) : '–'} / ${q.yn ? sig(q.yn.M, 4) : '–'} kNm (positivo / negativo).`)) : null,
+    h('div', { class: 'fig' }, drawing('nm', 690, 330, { s, R, L: L || uls || R.loads[0], axis: ax }), h('p', { class: 'cap' }, rich(`Dominio di resistenza N–M_{${ax}}.${k.id === 'retta' ? ' Nella flessione retta conta solo la linea N = 0.' : ''}${biax ? ' I cerchi vuoti sono combinazioni con entrambi i momenti: la loro verifica è quella deviata.' : ''}`))), biax ? [h('div', { class: 'fig' }, drawing('nm', 690, 330, { s, R, L: L || uls, axis: 'y' }), h('p', { class: 'cap' }, rich('Dominio di resistenza N–M_{y}.'))), h('div', { class: 'fig' }, drawing('mm', 460, 380, { s, R, L: L || uls }), h('p', { class: 'cap' }, rich('Dominio M_{x}–M_{y} allo sforzo normale della combinazione più gravosa.')))] : null);
+}
+const govern = (R) => R.loads.filter((l) => l.flex && l.flex.state).reduce((b, l) => (!b || l.flex.ratio > b.flex.ratio ? l : b), null);
+
+function curvPart(s, R) {
+  const L = govern(R); if (!R.sec || !L) return null;
+  const d = dataMK(R.section, R, 'd', L.index); if (!d || d.reason) return null;
+  return h('section', null, h('h2', null, 'Momento–curvatura'), h('div', { class: 'fig' }, drawing('mk', 690, 340, { s, R, L, data: d, axis: 'd' }), h('p', { class: 'cap' }, `Combinazione ${loadName(L.load, L.index)}, nella direzione del suo momento.`)),
+    kv(mkRows(d)), h('p', null, rich(['N costante, materiali di progetto, calcestruzzo non confinato. Curvatura convenzionale di prima plasticizzazione secondo il par. 4.1.2.3.4.2 delle NTC. Il diagramma non cambia l’esito.', ...mkNotes(s, d)].join(' '))));
+}
+
+/** Parte SLE: tensioni della combinazione piu' gravosa, passi della fessurazione, curvatura. */
+function servicePart(s, R, charts) {
+  const list = R.loads.filter((l) => l.items.length), MAX = 60, some = list.slice(0, MAX), of = (t) => list.filter((l) => l.load.type === t).reduce((b, l) => (!b || l.ratio > b.ratio ? l : b), null);
+  const worst = list.reduce((b, l) => (!b || l.ratio > b.ratio ? l : b), null), qp = of('QP') || worst, last = qp && qp.curv && qp.curv.every((q) => q.ok) ? qp : list.find((l) => curvRows(l)), num = (k, M, N) => (N < 0 ? `${fmt(k * 100, 0)}%` : Number.isFinite(k) && M > 0 ? sig(k * M) : '–');
+  const curv = some.filter((l) => curvRows(l));
+  return h('section', null, h('h2', null, 'Stati limite di esercizio'),
+    charts && worst && worst.el && worst.el.ok ? h('div', { class: 'fig' }, drawing('section', 690, 330, { s, R, L: worst, show: { dims: true, labels: true, axes: false, stress: true, diagrams: true } }), h('p', { class: 'cap' }, `Tensioni di esercizio per la combinazione ${loadName(worst.load, worst.index)}, metodo n con n = ${fmt(worst.el.n, worst.el.n % 1 ? 2 : 0)}.`)) : null,
+    R.cracks ? [h('h3', null, 'Fessurazione'), h('p', null, rich(`Decompressione e formazione delle fessure con la sezione ${s.opts.crackNtc ? `omogeneizzata non fessurata, n = E_{s}/E_{cm} = ${fmt(s.opts.EsE / R.mat.concrete.Ecm, 2)}` : 'non fessurata di solo calcestruzzo (metodo semplificato, scelto da chi ha fatto il calcolo)'}. Le fessure si formano quando la trazione supera f_{ctm}/1,2 = ${fmt(R.mat.concrete.fctm / 1.2, 2)} MPa [4.1.13].${some.some((l) => l.load.N < 0) ? ' Con N di trazione è indicata la quota del carico.' : ''}`)),
+      h('table', { class: 'rt' }, h('thead', null, h('tr', null, h('th', { class: 'tx' }, 'Combinazione'), h('th', null, rich('M_{dec} [kNm]')), h('th', null, rich('M_{fess} [kNm]')), h('th', null, 'M [kNm]'), h('th', { class: 'tx' }, 'Sezione'), h('th', null, rich('σ_{s} [MPa]')), h('th', null, rich('Δ_{sm} [cm]')), h('th', null, rich('w_{k} [mm]')))), h('tbody', null, some.map((l) => { const q = l.state, M = Math.hypot(l.load.Mx, l.load.My), w = l.crack; return h('tr', { key: l.index }, h('td', { class: 'tx' }, loadName(l.load, l.index)), h('td', null, num(q.k[0], M, l.load.N)), h('td', null, num(q.k[1], M, l.load.N)), h('td', null, sig(M)), h('td', { class: 'tx' }, q.w === null ? 'integra' : q.w === l.index ? 'fessurata' : `fessurata da ${loadName(R.loads[q.w].load, q.w)}`), h('td', null, w && w.cracked ? fmt(w.sigS, 0) : l.el && l.el.ok && l.el.sigS > 0 ? fmt(l.el.sigS, 0) : '–'), h('td', null, w && w.cracked ? fmt(w.sm / 10, 1) : '–'), h('td', null, w ? fmt(w.wk, 3) : '–')); })))] : null,
+    curv.length ? [h('h3', null, 'Curvatura della sezione'), h('p', null, rich(`Circolare 7/2019, C4.1.2.2.2: χ_{m} = ζ·χ_{2} + (1 − ζ)·χ_{1}, con ζ = 1 − c·β^{2} e β = M_{f}/M; M_{f} con σ_{ct} = f_{ctm} = ${fmt(R.mat.concrete.fctm, 2)} MPa. Breve termine: c = 1, senza viscosità. Lungo termine: c = 0,5, φ = ${fmt(R.long.phi, 2)}, ritiro ε_{cs} = ${fmt(R.long.esh * 1e3, 2)}‰. Curvature in 10^{−3} 1/m.`)),
+      h('table', { class: 'rt' }, h('thead', null, h('tr', null, h('th', { class: 'tx' }, 'Combinazione'), h('th', { class: 'tx' }, 'Termine'), h('th', null, rich('M_{f} [kNm]')), ...['χ_{1}', 'χ_{2}', 'ζ', 'χ_{m}', 'M/χ_{m} [kNm^{2}]'].map((x) => h('th', null, rich(x))))), h('tbody', null, curv.flatMap((l) => { const { rows } = curvRows(l), row = (k) => rows.find((r) => r[0].startsWith(k)), M = Math.hypot(l.load.Mx, l.load.My); return [1, 2].map((i) => h('tr', { key: `${l.index}-${i}` }, h('td', { class: 'tx' }, i === 1 ? loadName(l.load, l.index) : ''), h('td', { class: 'tx' }, i === 1 ? 'breve' : 'lungo'), h('td', null, i === 1 ? num(l.state.k[2], M, l.load.N) : ''), ...['χ_{1}', 'χ_{2}', 'ζ', 'χ_{m}', 'M/χ'].map((k) => h('td', null, (row(k) || [])[i] || '–')))); }))),
+      charts && last ? h('div', { class: 'fig' }, drawing('curv', 690, 330, { s, R, L: last, time: 'lungo' }), h('p', { class: 'cap' }, rich(`Momento–curvatura in esercizio a lungo termine, combinazione ${loadName(last.load, last.index)}: sezione integra (1), fessurata (2) e valore intermedio.`))) : null] : null,
+    list.length > MAX ? h('p', null, `Nelle tabelle sono riportate le prime ${MAX} combinazioni di esercizio su ${list.length}.`) : null);
+}
+
+/** Nome e versione, come chiedono le NTC (10.2.1) per i programmi usati. */
+const version = () => { const m = document.querySelector('meta[name="generator"]'); return m ? m.content : 'MConcrete'; };
+
+function methodPart(s, all) {
+  const R = all[0], E = all.find((q) => q.part === 'sle'), U = all.some((q) => q.part !== 'sle'), o = s.opts, sh = R.loads.some((l) => l.shear && Object.values(l.shear).some((q) => q.V));
+  return h('section', null, h('h2', null, 'Metodo di calcolo'), h('ul', null,
+    R.onlyBars ? ['Le barre sono considerate da sole, senza calcestruzzo: gli sforzi si ripartiscono in campo elastico, con le sezioni che restano piane.'].map((t) => h('li', null, t)) : [`Norme tecniche per le costruzioni, D.M. 17 gennaio 2018, ${LOCK.seismic && LOCK.existing ? 'capitolo 4' : LOCK.existing ? 'capitoli 4 e 7' : 'capitoli 4, 7 e 8'}; EN 1992-1-1 dove richiamata nel testo.`,
+      !U ? null : 'Stato limite ultimo: sezioni piane, perfetta aderenza, calcestruzzo non reagente a trazione. La resistenza a flessione, con o senza sforzo normale, si ottiene per integrazione esatta del legame parabola-rettangolo sui contorni e somma delle barre, cercando l’asse neutro che dà la direzione del momento assegnato.', `Tipo di verifica: ${kindText(R)}.`,
+      !U ? null : o.path === 'e' ? 'Il coefficiente di flessione fa crescere insieme N e M (eccentricità costante).' : 'Il coefficiente di flessione confronta i momenti a sforzo normale costante.', E && E.stages ? (E.stages.length > 1 ? `Tensioni di esercizio: sezione parzializzata, metodo n, con due calcoli (Circolare 7/2019, C4.1.2.2.5). A breve termine n = ${fmt(E.stages[0].n, 2)}; a lungo termine n = ${fmt(E.stages[1].n, 2)}, con φ(∞, t_{0}) = ${fmt(E.stages[1].phi, 2)}. Per ogni verifica vale il più gravoso.`
+        : `Tensioni di esercizio: sezione parzializzata, metodo n con n = ${plain(o.nHom, 1)} (Circolare 7/2019, C4.1.2.2.5); per le fessure k_{t} = ${plain(o.kt, 1)}.`) : null,
+      E && E.cracks ? (o.crackNtc ? 'Fessure: decompressione e formazione con la sezione omogeneizzata non fessurata;' : 'Fessure, metodo semplificato: decompressione e formazione con il solo calcestruzzo, invece della sezione omogeneizzata del par. 4.1.2.2.4.5 delle NTC; α_{e} = n, invece di E_{s}/E_{cm} come nella Circolare;') + ' ampiezza w_{k} = 1,7·ε_{sm}·Δ_{sm} con la sezione fessurata (Circolare 7/2019, C4.1.2.2.4.5). Una sezione fessurata da una combinazione di esercizio resta fessurata nelle altre con il momento dello stesso verso.' : null,
+      E && E.cracks ? `Curvatura: viscosità con il modulo efficace E_{cm}/(1 + φ), ritiro come deformazione impressa trattenuta dalle barre, contributo del calcestruzzo teso fra le fessure con ζ (Circolare 7/2019, C4.1.2.2.2). E_{s} = ${fmt(o.EsE, 0)} MPa. I limiti della Circolare riguardano la freccia dell’elemento, non la curvatura.` : null,
+      o.net ? 'Dal calcestruzzo compresso è tolta l’area occupata dalle barre (area netta).' : 'Il calcestruzzo è considerato per la sua area lorda, senza togliere quella delle barre.', sh ? `Taglio: traliccio a inclinazione variabile, cot θ fra ${plain(o.cotMin, 1)} e ${plain(o.cotMax, 1)}.` : null, o.shift ? 'Il momento è traslato per effetto del taglio [4.1.30].' : null].filter(Boolean).map((t) => h('li', null, rich(t)))),
+  h('p', { class: 'by' }, `Calcolo eseguito con ${version()}, programma indipendente basato sulle NTC 2018 e sulla Circolare 7/2019. Licenza GNU GPL 3.0 o successiva.`));
+}
+
+export function Report() {
+  if (!S.report) return null;
+  const o = opts(), p = S.p, list = o.all ? p.sections : [p.sections[p.active]], info = p.info, put = (k) => (e) => update((_, q) => { q.info[k] = e.target.value; }, 'info' + k);
+  const day = new Date().toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }), want = WHICH.map(([k]) => k).filter((k) => o[k]), ready = list.map((s) => [scoped(s), want.map((k) => ensure(s, k)).filter((R) => !notReady(R)), want.filter((k) => notReady(ensure(s, k)))]).filter(([, all]) => all.length), miss = list.length - ready.length;
+  return h('div', { class: 'rep', key: 'rep', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Relazione delle verifiche' },
+    h('div', { class: 'rep-bar' }, h('h2', null, 'Relazione delle verifiche'), h('span', { class: 'sp' }), btn('Stampa o salva in PDF', () => printReport(), { icon: 'print', primary: true }), btn('Chiudi', closeReport, { icon: 'close' })),
+    h('div', { class: 'rep-m' }, h('aside', { class: 'rep-o' }, h('label', null, h('span', null, 'Opera'), h('input', { type: 'text', value: info.title, oninput: put('title') })), h('label', null, h('span', null, 'Committente'), h('input', { type: 'text', value: info.client, oninput: put('client') })), h('label', null, h('span', null, 'Progettista'), h('input', { type: 'text', value: info.author, oninput: put('author') })), h('label', null, h('span', null, 'Note'), h('textarea', { rows: 3, value: info.notes, oninput: put('notes') })),
+      h('h3', null, 'Parti'), WHICH.map(([k, t]) => check(t, o[k], (v) => setPrefs((q) => { q.report = { ...o, [k]: v }; }), { key: 'w' + k })), h('h3', null, 'Contenuto'), PARTS.map(([k, t]) => check(t, o[k], (v) => setPrefs((q) => { q.report = { ...o, [k]: v }; }), { key: k })), p.sections.length > 1 ? [h('hr', null), check(`Tutte le ${p.sections.length} sezioni`, o.all, (v) => setPrefs((q) => { q.report = { ...o, all: v }; }), { key: 'all' })] : null, miss ? h('p', { class: 'hint' }, icon('warn', 13), want.length ? ' Le sezioni non complete restano fuori.' : ' Scegli almeno una parte.') : null, h('p', { class: 'hint' }, 'Nella finestra di stampa scegli «Salva come PDF» per avere il file.')),
+    h('div', { class: 'paper' }, h('header', { class: 'cover' }, h('h1', null, info.title || 'Verifica di sezioni in cemento armato'), h('p', null, [info.client && `Committente: ${info.client}`, info.author && `Progettista: ${info.author}`, day].filter(Boolean).join(' · ')), info.notes ? h('p', { class: 'nt' }, info.notes) : null, h('p', { class: 'avv' }, NOTICE_SHORT)),
+      ready.map(([s, all, late], i) => {
+        const U = all.find((R) => R.part === 'slu'), E = all.find((R) => R.part === 'sle'), R = all[0], unmet = U ? U.unmet : [], nameOf = (k) => APP.find(([q]) => q === k)[1];
+        return h('article', { class: i ? 'brk' : '', key: s.id }, h('h1', { class: 'tit' }, s.name, R.onlyBars ? null : all.map((q) => h('span', { key: q.part, class: cx('vd', !q.ok && 'no') }, `${q.part.toUpperCase()} ${q.ok ? `verificata, coefficiente ${fmt(q.ratio, 2)}` : 'non verificata'}`))), s.notes ? h('p', { class: 'nt' }, s.notes) : null,
+          R.onlyBars ? null : all.map((q) => (NOT_CHECKED[q.part] ? h('p', { class: 'nt', key: 'soon' + q.part }, `${nameOf(q.part)}. ${NOT_CHECKED[q.part]}`) : null)), late.length ? h('p', { class: 'nt', key: 'late' }, `Non compresa perché mancano dati o sollecitazioni: ${late.map(nameOf).join(', ')}.`) : null,
+          unmet.length ? h('p', { class: 'lm', key: 'lim' }, unmetText(unmet.length), ': ', unmet.map((q, j) => [j ? '; ' : '', rich(q.label), ' ', rich(valueText(q)), ` (${refText(q.ref)})`]), '. L’esito riguarda la resistenza, calcolata con la sezione così com’è.') : null,
+          o.data ? dataPart(s, R) : null, o.loads ? loadsPart(s, all) : null, U && o.charts && !U.onlyBars ? chartsPart(s, U) : null, R.onlyBars ? barsPart(R) : null, U && o.checks && U.groups.length ? checksPart(s, U, o.detail) : null, U && o.curv ? curvPart(s, U) : null, U && o.detail && !U.onlyBars ? detailPart(s, U) : null,
+          E && !E.onlyBars ? servicePart(s, E, o.charts) : null, E && o.checks && E.groups.length ? checksPart(s, E, o.detail) : null, o.method ? methodPart(s, all) : null);
+      }),
+      h('section', { class: 'avv-f', key: 'avv' }, h('h2', null, 'Avvertenza'), NOTICE.map(([t, x]) => h('p', null, h('b', null, t + '. '), x))))));
+}
+function barsPart(R) {
+  return h('section', null, h('h2', null, 'Sforzi nelle barre'), R.loads.map((L, i) => h('div', null, h('h3', null, loadName(L.load, i)), L.el && L.el.ok ? h('table', { class: 'rt nar' }, h('thead', null, h('tr', null, h('th', null, 'Barra'), h('th', null, 'x [cm]'), h('th', null, 'y [cm]'), h('th', null, 'σ [MPa]'), h('th', null, 'Forza [kN]'))), h('tbody', null, R.bars.map((b, j) => h('tr', null, h('td', null, String(j + 1)), h('td', null, cm(b.x)), h('td', null, cm(b.y)), h('td', null, fmt(-L.el.barStress[j], 2)), h('td', null, fmt((-L.el.barStress[j] * b.A) / 1e3, 1)))))) : h('p', null, 'Non in equilibrio.'))), h('p', null, 'Valori positivi di compressione.'));
+}
+export function printReport() {
+  const t = document.title; document.title = `Relazione - ${S.p.info.title || S.p.sections[S.p.active].name}`;
+  document.body.classList.add('printing'); try { window.print(); } finally { document.body.classList.remove('printing'); document.title = t; }
+}

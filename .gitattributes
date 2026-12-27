@@ -1,0 +1,5 @@
+* text=auto
+*.png binary
+*.ico binary
+LEGGIMI.txt text eol=crlf
+*.slu text eol=crlf

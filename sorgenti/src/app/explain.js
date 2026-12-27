@@ -1,0 +1,235 @@
+// Spiegazione delle verifiche: formule con i numeri sostituiti, usate dal pannello dei risultati
+// e dalla relazione. I testi usano la notazione V_{Rd}, cm^{2} di format.js.
+
+import { barArea } from '../engine/materials.js';
+import { anchorageLength, GAMMA_RD } from '../engine/checks.js';
+import { LOAD_TYPES } from './model.js';
+import { fmt, sig } from './format.js';
+import { failureText, redistribution, dissipative } from './analysis.js';
+
+const cm = (v, d = 1) => `${fmt(v / 10, d)} cm`;
+const cm2 = (v, d = 2) => `${fmt(v / 100, d)} cm^{2}`;
+const kN = (v) => `${sig(v / 1e3)} kN`;
+const kNm = (v) => `${sig(v / 1e6)} kNm`;
+const mille = (v, d = 2) => `${fmt(v * 1e3, d)}‰`;
+const mpa = (v) => `${sig(v)} MPa`;
+const pitch = (v) => fmt(v / 10, v % 10 ? 1 : 0);
+
+/** Documento e punto a cui rimanda una verifica: le sigle che cominciano per C sono della Circolare. */
+export const refText = (ref) => (/^(Tab\. |\[)?C\d/.test(ref) ? `Circolare 7/2019, ${ref}` : `NTC 2018, ${/^\d/.test(ref) ? 'par. ' : ''}${ref}`);
+
+const digits = (q) => (q.unit === 'mm' && q.id === 'w' ? 3 : ['cm²', 'MPa', '%'].includes(q.unit) ? (Math.abs(q.limit) >= 100 ? 0 : 2) : q.unit === 'mm' ? 0 : q.unit === 'mm²/m' ? 0 : q.unit === 'kN' || q.unit === 'kNm' ? 1 : Math.abs(q.limit) >= 20 ? 1 : 3);
+/** Valore e limite come testo, es. "164 ≤ 187 kN"; con fine i millimetri hanno un decimale quando serve. */
+export function valueText(q) {
+  if (q.shown) return q.shown;
+  const d = digits(q), t = (v) => (Number.isFinite(v) ? fmt(v, q.fine && Math.abs(v - Math.round(v)) >= 0.05 ? 1 : d) : '∞');
+  if (q.id === 's-max' && !Number.isFinite(q.value)) return `servono ogni ${t(q.limit)} mm`;
+  return `${t(q.value)} ${q.op === '>=' ? (q.ok ? '≥' : '<') : q.ok ? '≤' : '>'} ${t(q.limit)}${q.unit ? ' ' + q.unit.replace('²', '^{2}') : ''}`;
+}
+export const unmetText = (n) => (n === 1 ? '1 limite normativo non rispettato' : `${n} limiti normativi non rispettati`);
+/** Esito in una riga: prima la resistenza, poi i limiti normativi, che non la cambiano. */
+export const verdictText = (R) => `${R.ok ? 'verificata' : 'non verificata'}, coefficiente ${fmt(R.ratio, 2)}${R.unmet && R.unmet.length ? '; ' + unmetText(R.unmet.length) : ''}`;
+
+/** Angolo dell'asse neutro rispetto all'orizzontale, in gradi fra -90 e 90. */
+export function neutralAngle(st) {
+  let a = (Math.atan2(-st.nx, st.ny) * 180) / Math.PI;
+  while (a > 90) a -= 180;
+  while (a <= -90) a += 180;
+  return Math.abs(a) < 0.05 ? 0 : a;
+}
+
+function flexLines(q, s, R) {
+  const L = R.loads[q.load], f = L.flex, out = [], a = f.act;
+  if (!a) return out;
+  const k = R.kind, y = k.id !== 'deviata' && k.axis === 'y', biax = Math.abs(y ? a.Mx : a.My) > 1, tilt = biax || R.skew;
+  const N = k.id === 'retta' && Math.abs(a.N) < 1 ? 'N_{Ed} = 0 (flessione retta)' : `N_{Ed} = ${kN(a.N)}`;
+  out.push(biax ? `${N}, M_{Ed,x} = ${kNm(a.Mx)}, M_{Ed,y} = ${kNm(a.My)}` : `${N}, M_{Ed,${y ? 'y' : 'x'}} = ${kNm(y ? a.My : a.Mx)}`);
+  if (a.note === '2° ordine') out.push('Il momento comprende gli effetti del secondo ordine.');
+  if (a.note === 'e min') out.push(`Eccentricità minima: max(h_{libera}/200; 20 mm) (par. 4.1.2.3.4.2).`);
+  if (L.torsion) out.push(`N ridotto di ${kN(L.torsion.Al * L.mat.steel.fyd)} per l'armatura longitudinale impegnata dalla torsione.`);
+  if (s.opts.shift) out.push('Momento aumentato di V·a_{1}, con a_{1} = 0,9·d·cot θ/2 [4.1.30].');
+  if (f.unstable) { out.push("L'elemento è instabile: il momento del secondo ordine cresce più della resistenza."); return out; }
+  if (f.outOfAxial) { out.push("Lo sforzo normale supera da solo la resistenza della sezione."); return out; }
+  const st = f.state;
+  if (st) {
+    const th = neutralAngle(st);
+    out.push(`Asse neutro: x = ${cm(st.x)}${st.d ? `, d = ${cm(st.d)}, x/d = ${fmt(st.xd, 3)}` : ''}${tilt ? `, inclinazione ${fmt(th, 1)}°` : ''}`);
+    if (R.skew && !biax) out.push('Sezione non simmetrica: con un solo momento l’asse neutro si inclina.');
+    out.push(`ε_{c} = ${mille(st.eTop)}${st.eps != null ? `, ε_{s} = ${mille(st.eps)} (ε_{yd} = ${mille(L.sec.steel.eyd)}), σ_{s} = ${mpa(st.sigS)}` : ''}`);
+    out.push(failureText(st, L.sec) + '.');
+    if (s.member.type === 'trave' && Math.abs(a.N) < 1 && !biax) {
+      const d = redistribution(st.xd, L.mat.concrete);
+      if (d != null) out.push(d < 1 ? `Ridistribuzione ammessa: δ ≥ ${fmt(d, 2)} (riduzione del momento fino al ${fmt((1 - d) * 100, 0)}%) [4.1.1].` : 'Ridistribuzione dei momenti non ammessa: x/d troppo alto [4.1.1].');
+    }
+  }
+  if (f.pureAxial) out.push(`N_{Rd} = ${kN(f.NR ?? 0)}, N_{Ed}/N_{Rd} = ${fmt(f.ratio, 3)}`);
+  else if (s.opts.path === 'e') out.push(`A eccentricità costante: N_{Rd} = ${kN(f.NR)}, M_{Rd} = ${kNm(f.MR)}, E_{d}/R_{d} = ${fmt(f.ratio, 3)}`);
+  else if (f.MR) out.push(biax
+    ? `M_{Rd,x} = ${kNm(f.MRx)}, M_{Rd,y} = ${kNm(f.MRy)}, ρ_{M} = |M_{Ed}|/|M_{Rd}| = ${fmt(f.ratio, 3)}`
+    : `M_{Rd} = ${kNm(f.MRx || f.MRy)}, M_{Ed}/M_{Rd} = ${fmt(f.ratio, 3)}`);
+  return out;
+}
+
+/** Resistenza a taglio con i numeri: vale per combinazioni e per gerarchia. */
+export function shearLines(h, s, mat) {
+  const out = [], c = mat.concrete, st = s.stirrups;
+  if (h.plain) {
+    out.push(`d = ${cm(h.d)}, b_{w} = ${cm(h.bw)}, k = 1 + (200/d)^{1/2} = ${fmt(h.k, 2)}, ρ_{l} = ${fmt(h.rho * 100, 2)}%`);
+    if (h.tension) out.push('Sezione tesa: senza staffe la resistenza a taglio è nulla.');
+    else out.push(`V_{Rd} = [0,18·k·(100·ρ_{l}·f_{ck})^{1/3}/γ_{c} + 0,15·σ_{cp}]·b_{w}·d = ${kN(h.VRd)}, con minimo v_{min} = 0,035·k^{3/2}·f_{ck}^{1/2} = ${mpa(h.vmin)}`);
+    return out;
+  }
+  if (h.G.round) out.push(`Sezione circolare equivalente (Clarke e Birjandi): b_{w} = ${cm(h.bw)}, d = ${cm(h.d)}, efficienza delle staffe 0,85`);
+  else out.push(`d = ${cm(h.d)}, b_{w} = ${cm(h.bw)}`);
+  out.push(`A_{sw}/s = ${h.legs} bracci φ${st.phi}/${pitch(h.s)} = ${fmt(h.aw * 10, 2)} cm^{2}/m, cot θ = ${fmt(h.cot, 2)}, α_{c} = ${fmt(h.ac, 2)}`);
+  out.push(`V_{Rsd} = 0,9·d·(A_{sw}/s)·f_{yd}·cot θ = ${kN(h.VRsd)} [4.1.27]`);
+  out.push(`V_{Rcd} = 0,9·d·b_{w}·α_{c}·0,5·f_{cd}·cot θ/(1 + cot^{2}θ) = ${kN(h.VRcd)} [4.1.28]`, `V_{Rd} = min(V_{Rsd}; V_{Rcd}) = ${kN(h.VRd)}, f_{cd} = ${mpa(c.fcd)}`);
+  if (h.c45 || (h.other && h.other.c45)) out.push('Trave in CD"A": nelle zone dissipative cot θ = 1 (par. 7.4.4.1.1).');
+  if (h.other && Math.abs(h.other.VRd - h.VRd) > 1e-6 * h.VRd) out.push(`Decide il tratto ${h.zone ? 'in' : 'fuori dalla'} zona dissipativa. ${h.zone ? 'Fuori' : 'In'} zona, con φ${st.phi}/${pitch(h.other.s)} e cot θ = ${fmt(h.other.cot, 2)}: V_{Rd} = ${kN(h.other.VRd)}`);
+  return out;
+}
+
+function torsionLines(q, s, R) {
+  const L = R.loads[q.load], t = L.torsion;
+  if (!t) return ['La torsione richiede staffe chiuse e barre longitudinali.'];
+  const out = [`T_{Ed} = ${kNm(t.T)}, A = ${cm2(t.tors.A, 0)}, t = ${cm(t.tors.t)}, u_{m} = ${cm(t.tors.um, 0)}, cot θ = ${fmt(t.cot, 2)}`];
+  if (q.id === 'tors-c') {
+    out.push(`T_{Rcd} = 2·A·t·0,5·f_{cd}·cot θ/(1 + cot^{2}θ) = ${kNm(t.TRcd)} [4.1.35]`, `V_{Rcd} = ${kN(t.VRcd)}`);
+    out.push(`T_{Ed}/T_{Rcd} + V_{Ed}/V_{Rcd} = ${fmt(t.concrete, 3)}`);
+  } else {
+    out.push(`Per braccio: A_{sw,1}/s = V_{Ed}/(n·0,9·d·f_{yd}·cot θ) + T_{Ed}/(2·A·f_{yd}·cot θ) = ${fmt(t.needPerLeg * 10, 2)} cm^{2}/m`);
+    out.push(`Disponibile φ${s.stirrups.phi}/${pitch(t.s)}${t.zone == null ? '' : t.zone ? ' in zona dissipativa' : ' fuori dalla zona dissipativa'} = ${fmt((barArea(s.stirrups.phi) / t.s) * 10, 2)} cm^{2}/m`);
+    out.push(`Armatura longitudinale: ΣA_{l} = T_{Ed}·u_{m}·cot θ/(2·A·f_{yd}) = ${cm2(t.Al)} [4.1.37]`);
+  }
+  return out;
+}
+
+function serviceLines(q, s, R) {
+  const L = R.loads[q.load], k = q.stage, el = k.el, c = R.mat.concrete, a = R.mat.steel, two = L.stages.length > 1;
+  if (!el.ok) return [];
+  const out = [two ? `Decide il calcolo a ${k.id} termine: n = ${fmt(s.opts.EsE, 0)}${k.phi != null ? `·(1 + ${fmt(k.phi, 2)})` : ''}/E_{cm} = ${fmt(k.n, 2)}` : '', `N = ${kN(L.load.N * 1e3)}, M_{x} = ${kNm(L.load.Mx * 1e6)}${L.load.My ? `, M_{y} = ${kNm(L.load.My * 1e6)}` : ''}; n = ${fmt(k.n, k.n % 1 ? 2 : 0)}${Number.isFinite(el.x) ? `, x = ${cm(el.x)}` : ''}`];
+  if (q.id === 'sc-rara') out.push(`σ_{c} = ${mpa(q.value)} ≤ ${q.limit < 0.59 * c.fck ? '0,80·' : ''}0,60·f_{ck} = ${mpa(q.limit)}`);
+  if (q.id === 'sc-qp') out.push(`σ_{c} = ${mpa(q.value)} ≤ ${q.limit < 0.44 * c.fck ? '0,80·' : ''}0,45·f_{ck} = ${mpa(q.limit)}`);
+  if (q.id.startsWith('sc-') && q.limit < (q.id === 'sc-rara' ? 0.59 : 0.44) * c.fck) out.push('Elemento piano più sottile di 50 mm: limite ridotto del 20% (par. 4.1.2.2.5.1).');
+  if (q.id === 'ss-rara') out.push(`σ_{s} = ${mpa(q.value)} ≤ 0,80·f_{yk} = ${mpa(0.8 * a.fyk)}`);
+  if (q.id === 'sp-rara') out.push(`σ_{p} = ${mpa(q.value)} ≤ 0,80·f_{p(0,1)k} = ${mpa(0.8 * s.tendonSteel.fyk)}`);
+  if (q.id === 'dec') out.push(`Sezione interamente reagente: trazione massima nel calcestruzzo ${fmt(q.value, 2)} MPa. La sezione deve restare tutta compressa, perché i cavi sono sensibili alla corrosione.`);
+  if (q.id === 'for') out.push(`Sezione interamente reagente: σ_{ct} = ${fmt(q.value, 2)} MPa ≤ f_{ctm}/1,2 = ${fmt(q.limit, 2)} MPa`);
+  if (q.id === 'w') {
+    const w = k.crack;
+    const st = L.state, f = c.fctm / 1.2, ntc = s.opts.crackNtc;
+    if (w.whole) out.push(`${ntc ? `Sezione omogeneizzata non fessurata, n = E_{s}/E_{cm} = ${fmt(st.n, 2)}` : 'Sezione non fessurata, solo calcestruzzo'}: σ_{ct} = ${fmt(Math.max(0, st.st), 2)} MPa ≤ f_{ctm}/1,2 = ${fmt(f, 2)} MPa [4.1.13]. Le fessure non si formano in questa né in altre combinazioni di esercizio dello stesso verso.`);
+    else if (!w.cracked) out.push('Armatura non tesa: nessuna fessura.');
+    else {
+      if (st) out.push(st.w === q.load ? `Le fessure si formano: con la sezione ${ntc ? 'omogeneizzata non fessurata' : 'non fessurata, solo calcestruzzo,'} σ_{ct} = ${fmt(st.st, 2)} MPa > f_{ctm}/1,2 = ${fmt(f, 2)} MPa [4.1.13]` : `In questa combinazione σ_{ct} = ${fmt(Math.max(0, st.st), 2)} MPa ≤ f_{ctm}/1,2, ma la sezione è già fessurata dalla combinazione «${R.loads[st.w].load.name || LOAD_TYPES[R.loads[st.w].load.type].label}».`);
+      out.push(`σ_{s} = ${mpa(w.sigS)}, h_{c,ef} = ${cm(w.hcef)}, ρ_{eff} = A_{s}/A_{c,eff} = ${fmt(w.rho * 100, 2)}%, φ_{eq} = ${fmt(w.phi, 1)} mm`);
+      if (w.ring) out.push('Sezione rotonda: A_{c,eff} è l’anello lungo il bordo, spesso h_{c,ef}, diviso fra le barre (qui una barra con la sua parte). È un’interpretazione, perché le figure della Circolare mostrano solo sezioni a lati dritti.');
+      else if (w.through) out.push('Sezione tutta tesa: i due lembi sono controllati separatamente, questo è il più gravoso.');
+      out.push(`Con k_{t} = ${fmt(k.kt, 1)}: ε_{sm} = [σ_{s} − k_{t}·f_{ctm}·(1 + α_{e}·ρ_{eff})/ρ_{eff}]/E_{s} ≥ 0,6·σ_{s}/E_{s} = ${mille(w.esm)}, α_{e} = ${ntc ? `E_{s}/E_{cm} = ${fmt(s.opts.EsE / c.Ecm, 2)}` : `n = ${fmt(k.n, k.n % 1 ? 2 : 0)}`}`);
+      out.push(`s_{r,max} = 3,4·c + 0,425·k_{1}·k_{2}·φ/ρ_{eff}${w.wide ? '' : ` = ${fmt(w.srmax, 0)} mm`}, c = ${fmt(w.cover, Math.abs(w.cover - Math.round(w.cover)) < 0.05 ? 0 : 1)} mm, k_{2} = ${fmt(w.k2, 2)}`);
+      if (w.wide) out.push(`Barre tese distanti ${cm(w.spacing)}, più di 5·(c + φ/2) = ${cm(w.reach)}: fra l’una e l’altra s_{r,max} = 1,7·0,75·(h − x) = ${fmt(w.srmax, 0)} mm [C4.1.10]`);
+      out.push(`w_{k} = ε_{sm}·s_{r,max} = ${fmt(w.wk, 3)} mm`);
+    }
+  }
+  return out;
+}
+
+function stabilityLines(q, s, R) {
+  const L = R.loads[q.load], ax = q.id.slice(4), t = L.flex.stab[ax];
+  if (q.id.startsWith('col-')) return [`Massimo momento del primo ordine dal diagramma momento-curvatura, con e_{2} = φ·l_{0}^{2}/10: M_{1,Rd} = ${kNm(t.M1Rd)}`, `Deformata sinusoidale, l_{0} = ${fmt(t.L0 / 1000, 2)} m`];
+  const out = [`λ = l_{0}/i = ${fmt(t.L0 / 1000, 2)} m / ${cm(t.i)} = ${fmt(t.lambda, 1)}`, `ν = N_{Ed}/(A_{c}·f_{cd}) = ${fmt(t.nu, 3)}, λ_{lim} = 25/ν^{1/2} = ${fmt(t.limit, 1)}`];
+  if (t.e2 && !t.model) out.push(`Curvatura nominale (EN 1992-1-1, 5.8.8): K_{r} = ${fmt(t.K.Kr, 2)}, K_{φ} = ${fmt(t.K.Kphi, 2)}, 1/r = ${fmt(t.K.k * 1e6, 2)}·10^{−3} 1/m`, `e_{2} = (1/r)·l_{0}^{2}/10 = ${cm(t.e2)}`);
+  if (t.e2 && t.model) out.push(`e_{2} = ${cm(t.e2)} dal diagramma momento-curvatura (colonna modello)`);
+  return out;
+}
+
+function capacityLines(q, s, R) {
+  const mem = s.member, g = GAMMA_RD[mem.cd];
+  if (q.id === 'diag') return ['Servono armature diagonali quando V_{min}/V_{max} < −0,5 e V_{Ed} > V_{R1} = (2 − |V_{min}/V_{max}|)·f_{ctd}·b_{w}·d [7.4.1].'];
+  const w = R.capacity[q.id.slice(4)];
+  if (mem.type === 'trave') {
+    const [o, sg, c] = w.low ? ['|', '−', '|'] : ['', '+', ''];
+    return [`Decide l’estremo con momento ${w.low ? 'positivo, dove il sisma si sottrae ai carichi verticali' : 'negativo, dove il sisma si somma ai carichi verticali'}.`,
+      `V_{Ed} = ${o}V_{G} ${sg} γ_{Rd}·(M_{Rd}^{+} + M_{Rd}^{−})/l_{p}${c} = ${o}${kN(Math.abs(mem.Vg || 0) * 1e3)} ${sg} ${fmt(g.beamShear, 2)}·(${sig(w.M / 1e6)} + ${sig(w.Mn / 1e6)})/${fmt(mem.lp / 1000, 2)}${c} = ${kN(w.V)}`, ...shearLines(w.h, s, R.mat)];
+  }
+  return [`N = ${kN(w.N)}: V_{Ed} = γ_{Rd}·${mem.cantilever ? 'M_{c,Rd}' : '(M_{c,Rd}^{s} + M_{c,Rd}^{i})'}/l_{p} = ${kN(w.V)}${mem.cantilever ? '' : ', con la stessa armatura in testa e al piede'}`, ...shearLines(w.h, s, R.mat)];
+}
+
+function ductilityLines(q, s, R) {
+  const mem = s.member, d = R.ductility, k = R.conf;
+  if (q.id === 'wwd') return [`Nucleo ${cm(k.b0)} × ${cm(k.h0)}, staffe φ${s.stirrups.phi}/${fmt(s.stirrups.sc / 10, s.stirrups.sc % 10 ? 1 : 0)} in zona dissipativa`, `ω_{wd} = (V_{staffe}/V_{nucleo})·f_{yd}/f_{cd} = ${fmt(k.omega, 3)} [7.4.30]`];
+  const dem = mem.T1 && mem.TC && mem.T1 < mem.TC ? `μ_{φ} = 1,2·[1 + 2·(q_{0} − 1)·T_{C}/T_{1}] = ${fmt(d.mu, 1)}` : `μ_{φ} = 1,2·(2·q_{0} − 1) = ${fmt(d.mu, 1)}`;
+  if (q.id === 'awwd') return [`α = α_{n}·α_{s} = ${fmt(k.an, 2)}·${fmt(k.as, 2)} = ${fmt(k.alpha, 2)}, ω_{wd} = ${fmt(k.omega, 3)}`, `${dem}, ν_{d} = ${fmt(d.nu, 3)} [7.4.3]`, `α·ω_{wd} ≥ 30·μ_{φ}·ν_{d}·ε_{sy,d}·b_{c}/b_{0} − 0,035 = ${fmt(d.need, 3)}`];
+  const w = d.cap.reduce((b, p) => (!b || p.mu < b.mu ? p : b), null);
+  return [`φ_{yd} = (M_{Rd}/M'_{yd})·φ'_{yd} = ${fmt(w.kyd * 1e6, 2)}·10^{−3} 1/m [4.1.2.3.4.2]`, `φ_{u} = ${fmt(w.ku * 1e6, 2)}·10^{−3} 1/m (${w.reason === 'calo 15%' ? 'calo del 15% del momento' : w.reason === 'acciaio' ? "deformazione ultima dell'acciaio" : w.reason === 'nucleo' ? 'deformazione ultima del nucleo confinato' : 'sezione non confinata'})`, `μ_{φ} = φ_{u}/φ_{yd} = ${fmt(w.mu, 1)}; richiesta ${dem}`, `Nucleo confinato: f_{ck,c} = ${mpa(d.cc.fckc)}, ε_{cu,c} = ${mille(d.cc.ecu)}`];
+}
+
+function detailLines(q, s, R) {
+  const mem = s.member, A = mem.cd === 'A', col = mem.type === 'pilastro', id = q.id.replace(/-x?(-?1)?$/, '');
+  switch (id) {
+    case 'cls-min': return ['Con comportamento dissipativo: classe non inferiore a C20/25'];
+    case 'steel-c': return ['Con comportamento dissipativo l’armatura è in B450C. Il B450A resta per reti, tralicci e, in casi particolari, per le staffe.'];
+    case 'cover': return [`${q.cMin} mm per ${R.mat.concrete.name} in condizioni ${s.opts.env}${s.opts.plate ? ', elemento a piastra' : ''}, vita nominale di ${s.opts.life} anni, più ${fmt(s.opts.coverTol, 0)} mm di tolleranza di posa`,
+      'Vita nominale, tolleranza e tipo di elemento si scelgono nei criteri di calcolo. Con il controllo di qualità sui copriferri la Circolare ammette 5 mm in meno.', R.tendons.length ? 'Per i cavi servono copriferri maggiori, da controllare a parte.' : ''];
+    case 'cover-b': return [`Dalla superficie della barra φ${fmt(q.phi, 0)} al lembo: almeno φ${q.add ? ' + 5 mm (aggregato oltre 32 mm)' : ''} + ${fmt(s.opts.coverTol, 0)} mm di tolleranza = ${fmt(q.limit, 0)} mm`, 'Le NTC chiedono un copriferro adatto all’aderenza senza dare un numero: il valore è quello della UNI EN 1992-1-1.'];
+    case 'phi-a': return [`Barre in ${R.mat.steel.name}: φ da ${q.allowed[0]} a ${q.allowed[1]} mm`];
+    case 'gap': return [`Fra le superfici delle barre: almeno max(φ; 20 mm; d_{g} + 5 mm) = max(${fmt(q.phi, 0)}; 20; ${fmt(s.opts.dg + 5, 0)}) = ${fmt(q.limit, 0)} mm`, 'Le NTC chiedono un interferro adatto all’aggregato e all’aderenza senza dare un numero: il valore è quello della UNI EN 1992-1-1.'];
+    case 'as-min': return col ? ['A_{s} ≥ max(0,10·N_{Ed}/f_{yd}; 0,003·A_{c})']
+      : [`A_{s,min} = max(0,26·f_{ctm}/f_{yk}; 0,0013)·b_{t}·d = ${fmt(q.mn.k * 100, 3)}%·${cm(q.mn.bt)}·${cm(q.mn.d)}`];
+    case 'as-max': return [col ? 'Fuori dalle sovrapposizioni: A_{s} ≤ 0,04·A_{c}' : 'Fuori dalle sovrapposizioni: A_{s} ≤ 0,04·A_{c}, per l’armatura tesa e per quella compressa prese da sole'];
+    case 'ast': return ['A_{st} ≥ 1,5·b_{w} mm^{2}/m, con b_{w} in mm'];
+    case 's-max': return [col ? 's ≤ min(12·φ_{min}; 250 mm)' : 's ≤ min(0,8·d; 333 mm), cioè almeno tre staffe al metro'];
+    case 's-comp': return ['Con barre compresse prese in conto nel calcolo: s ≤ 15·φ'];
+    case 'phi-min': return ['Nei pilastri φ ≥ 12 mm'];
+    case 'phi-st': return [!col ? 'Staffe di contenimento: φ_{st} ≥ 6 mm' : A ? 'φ_{st} ≥ max(6 mm; φ_{max}/4; 0,4·φ_{max}·(f_{yd,l}/f_{yd,st})^{1/2})' : 'φ_{st} ≥ max(6 mm; φ_{max}/4)'];
+    case 'int': return [mem.cd === 'A' || mem.cd === 'B' ? 'Barre longitudinali a non più di 25 cm' : 'Barre longitudinali a non più di 300 mm'];
+    case 'b-min': return [col ? 'Dimensione minima della sezione: 25 cm' : 'Larghezza della trave: almeno 20 cm'];
+    case 'b-h': return ['b/h ≥ 0,25'];
+    case 'n14': return ['Almeno due barre φ14 superiori e inferiori per tutta la lunghezza'];
+    case 'rho-min': return [col ? '1% ≤ ρ ≤ 4%' : 'ρ = A_{s}/(b·h) ≥ 1,4/f_{yk}'];
+    case 'rho-max': return ['ρ ≤ ρ_{comp} + 3,5/f_{yk}'];
+    case 'comp': return [mem.zone ? 'In zona dissipativa ρ_{comp} ≥ 0,5·ρ' : 'ρ_{comp} ≥ 0,25·ρ'];
+    case 's-crit': return [col ? `s ≤ min(${A ? '1/3' : '1/2'} del lato minore; ${A ? 125 : 175} mm; ${A ? 6 : 8}·φ_{l,min})` : `s ≤ min(d/4; ${A ? 175 : 225} mm; ${A ? 6 : 8}·φ_{l,min}; 24·φ_{st})`];
+    case 'tied': return [`Barre trattenute da staffe o legature a non più di ${A ? 15 : 20} cm`];
+    default: return [];
+  }
+}
+
+/** Righe di spiegazione di una voce di verifica. */
+export function explain(q, s, R) {
+  let out = [];
+  if (q.id === 'flex') out = flexLines(q, s, R);
+  else if (q.id === 'nu') out = [`ν_{d} = N_{Ed}/(A_{c}·f_{cd}) = ${kN(R.loads[q.load].load.N * 1e3)}/(${cm2(R.props.A, 0)}·${mpa(R.mat.concrete.fcd)}) = ${fmt(q.value, 3)}`, 'Vale per tutte le combinazioni sismiche (Circolare 7/2019, C7.4.4).'];
+  else if (q.h) out = [`V_{Ed} = ${kN(Math.abs(q.h.V))}`, ...shearLines(q.h, s, R.loads[q.load].mat || R.mat)];
+  else if (q.id.startsWith('tors')) out = torsionLines(q, s, R);
+  else if (q.group === 'stress' || q.group === 'crack') out = serviceLines(q, s, R);
+  else if (q.group === 'stab') out = stabilityLines(q, s, R);
+  else if (q.group === 'capacity') out = capacityLines(q, s, R);
+  else if (q.group === 'duct') out = ductilityLines(q, s, R);
+  else if (q.group === 'detail') out = detailLines(q, s, R);
+  if (q.note) out.push(q.note);
+  return out.filter(Boolean);
+}
+
+/** Regole sismiche da rispettare nei disegni, che dalla sola sezione non si possono controllare. */
+export function drawingRules(s, R) {
+  const mem = s.member, st = s.stirrups;
+  if (!dissipative(mem) || mem.type === 'generica' || !R.critical) return [];
+  const L = `${fmt(Math.ceil(R.critical / 10 - 1e-6), 0)} cm`, sc = st.phi > 0 && st.sc > 0 ? `, con staffe ogni ${pitch(st.sc)} cm` : '';
+  const hooks = 'Staffe e legature con ganci a 135° lunghi almeno 10 diametri, agganciati alle barre longitudinali.';
+  if (mem.type === 'trave') return [
+    `Zona dissipativa lunga ${L} dal filo di ogni pilastro${sc}; prima staffa a non più di 5 cm dal filo.`, hooks,
+    'Armatura superiore d’estremità per almeno il 75% nella larghezza dell’anima; almeno un quarto prosegue su tutta la trave.',
+    'Barre passanti nei nodi, con diametro entro il limite [7.4.27]; quelle che si fermano vanno ancorate fuori dalla zona dissipativa.',
+    'Nessuna giunzione saldata o meccanica nelle zone dissipative.',
+    'Da verificare a parte: resistenza dei nodi trave-pilastro (par. 7.4.4.3) e taglio in condizioni cicliche (Circolare 7/2019, C7.4.4).',
+  ];
+  return [
+    `Zona dissipativa lunga ${L} da ogni estremità${sc}.`, `${hooks} Le barre d’angolo sono sempre trattenute.`,
+    'Dentro il nodo, staffe non meno fitte di quelle delle zone adiacenti (Circolare 7/2019, C7.4.6.2.3).',
+    'Nessuna giunzione saldata nelle zone dissipative; quelle meccaniche solo se qualificate per la classe di duttilità.',
+    'Da verificare a parte: gerarchia fra pilastri e travi [7.4.4], resistenza dei nodi (par. 7.4.4.3) e, allo spiccato, taglio in condizioni cicliche (Circolare 7/2019, C7.4.4).',
+  ];
+}
+
+export { anchorageLength };

@@ -1,0 +1,453 @@
+﻿MConcrete 1.12.0
+Verifica e progetto delle armature di sezioni in cemento armato secondo le NTC 2018
+Progetto indipendente, con codice e metodo di calcolo propri
+
+
+AVVERTENZA
+
+  Uso previsto. MConcrete serve solo per confronto e in fase di predimensionamento. Non sostituisce
+  il calcolo strutturale né la relazione di calcolo, e i suoi risultati non vanno usati da soli per
+  progettare, verificare, depositare o costruire un'opera.
+
+  Controllo dei risultati. Il programma può contenere errori. Chi lo usa deve controllare dati e
+  risultati con un calcolo indipendente: le NTC 2018 (par. 10.2) affidano al progettista il
+  controllo dell'affidabilità dei programmi e dell'attendibilità dei risultati.
+
+  Responsabilità. Il programma è gratuito e viene fornito così com'è, senza alcuna garanzia. Chi lo
+  usa lo fa a proprio rischio e resta l'unico responsabile delle proprie scelte. Nei limiti
+  consentiti dalla legge, l'autore non ha alcuna responsabilità, civile o penale, per errori, danni
+  o altre conseguenze derivanti dall'uso del programma o dei suoi risultati.
+
+
+AVVIO
+
+  Doppio clic su MConcrete.exe. Non serve installare nulla e non serve la rete.
+
+  La prima volta può passare circa un minuto prima che si apra la finestra: l'antivirus controlla
+  il file, che è nuovo. Fai doppio clic una volta sola e aspetta. Dalle volte successive parte
+  subito. Succede di nuovo dopo ogni aggiornamento.
+
+  Il programma non ha una firma digitale, quindi Windows può mostrare un avviso o bloccarlo. In
+  quel caso, o se la finestra resta nera, chiudilo e apri MConcrete.html con Edge o Chrome: è lo
+  stesso programma, dentro una scheda del browser.
+
+
+AGGIORNAMENTI
+
+  All'avvio il programma controlla su GitHub se è uscita una versione nuova e, se c'è, mostra le
+  novità e il collegamento per scaricarla. Per aggiornare chiudi MConcrete e sostituisci il vecchio
+  file con quello nuovo.
+  Il controllo legge soltanto: sezioni, progetti e altri dati scritti nel programma non vengono
+  inviati. GitHub riceve l'indirizzo IP, come quando si apre una pagina web.
+  Senza rete il programma funziona lo stesso. L'avviso si spegne dal pulsante «?».
+
+
+PRIMI PASSI
+
+  Al primo avvio compare l'avvertenza: va letta e accettata una volta sola.
+  Il programma parte da una sezione vuota: le misure le scrivi tu.
+
+  Sotto la barra arancione ci sono tre parti: «Sezione SLU» (resistenza), «Sezione SLE» (tensioni,
+  fessurazione, deformazione) ed «Elementi», che ha il lucchetto. La sezione si scrive una volta
+  sola e vale per tutte.
+
+  1. In alto a sinistra scegli il tipo di verifica:
+     - flessione retta (trave): N = 0 e un solo momento;
+     - pressoflessione retta (pilastro): N e un solo momento;
+     - pressoflessione deviata (pilastro): N, Mx e My insieme.
+  2. Sotto scegli la forma e scrivi misure, armature e copriferro. Le staffe sono
+     facoltative: servono per i limiti normativi, la flessione si verifica anche senza.
+     I materiali partono da C25/30 e B450C.
+  3. In basso scrivi le combinazioni, oppure incollale da Excel (colonne N, Mx, My).
+     In alternativa usa Incolla o importa un file .xlsx o .csv. Le combinazioni di esercizio
+     (rara, frequente, quasi permanente) si scrivono nella parte «Sezione SLE».
+  4. A destra leggi l'esito. Finché mancano dati c'è l'elenco «Da completare»: un clic su
+     una voce porta alla casella da riempire. Il coefficiente è la domanda divisa per la capacità:
+     fino a 1 la verifica è soddisfatta. Se un limite di norma non è rispettato compare a parte,
+     con valore, limite e paragrafo: la resistenza calcolata non cambia.
+  5. «Progetta armatura», nella parte «Sezione SLU», cerca le barre più leggere che soddisfano
+     tutte le combinazioni ultime e, se vuoi, anche le dimensioni della sezione. Le staffe restano
+     quelle che hai scritto. Tensioni e fessure si controllano poi nella parte «Sezione SLE».
+  6. «Relazione» prepara il documento da stampare o salvare in PDF.
+
+  «Nuovo» e «+» offrono anche sei modelli già compilati, da modificare.
+  Il menu «Esempi» aggiunge tre casi pronti, uno per tipo di verifica; gli stessi sono nella
+  cartella Esempi.
+  Il pulsante «?» riassume segni, unità e scorciatoie.
+  Tutti i comandi sono spiegati in «Manuale MConcrete.pdf».
+  I conti fatti dal programma sono scritti passaggio per passaggio, con i numeri e i paragrafi di
+  norma, in «Calcoli svolti MConcrete.pdf».
+
+
+FILE
+
+  I progetti si salvano come .mconcrete, dove preferisci.
+  Si aprono anche i vecchi progetti .armaslu, i file .slu di VcaSlu e i disegni .dxf
+  (contorno e barre).
+  Si esportano: relazione (PDF), DXF, Excel, CSV, immagini PNG e SVG.
+
+  Per aprire i file con un doppio clic: tasto destro sul file, Apri con, Scegli un'altra app,
+  indica MConcrete.exe e conferma Sempre. Aperto così, la prima volta che premi Salva
+  il programma chiede dove: scegli lo stesso file per sovrascriverlo.
+
+  Le finestre per aprire e salvare sono quelle di Edge, che chiama il programma «sito» o
+  «file:///». I file restano sul tuo computer. Se Edge chiede di consentire la modifica
+  di un progetto, conferma con Consenti.
+
+  Il lavoro in corso si salva anche da solo, sul tuo computer, nella cartella
+  %LOCALAPPDATA%\MConcrete: riaprendo il programma si riparte da lì.
+  Per disinstallare elimina quella cartella e la cartella del programma.
+
+
+CHE COSA CALCOLA
+
+  Sezione SLU: resistenza della sezione allo stato limite ultimo, per N, Mx e My:
+  - flessione retta: momento resistente con N = 0;
+  - pressoflessione retta: momento resistente all'N di ogni combinazione, dominio N-M;
+  - pressoflessione deviata: asse neutro inclinato, dominio Mx-My e superficie in 3D.
+  Nei pilastri compressi è compresa l'eccentricità minima (NTC 4.1.2.3.4.2).
+  Il diagramma momento-curvatura arriva fino alla rottura e dà la curvatura di prima
+  plasticizzazione, quella ultima e la duttilità della sezione (NTC 4.1.2.3.4.2). È a N costante,
+  con i materiali di progetto e senza il confinamento delle staffe. Non entra nell'esito.
+  A parte, i limiti normativi di travi e pilastri per sezioni non sismiche (NTC, capitolo 4).
+
+  Sezione SLE: comportamento della stessa sezione con le combinazioni di esercizio:
+  - tensioni nel calcestruzzo e nell'acciaio (NTC 4.1.2.2.5);
+  - fessurazione: decompressione, formazione e apertura delle fessure (NTC 4.1.2.2.4);
+  - deformazione: curvatura della sezione integra, fessurata e valore intermedio, a breve e a lungo
+    termine, con viscosità e ritiro (Circolare, C4.1.2.2.2). Non ha un limite di norma, quindi
+    non entra nell'esito.
+
+
+IN VIA DI SVILUPPO
+
+  Queste voci hanno un lucchetto e in questa versione non sono verificate:
+  - freccia di travi e solai;
+  - snellezza e secondo ordine;
+  - taglio e torsione;
+  - verifiche di duttilità e confinamento delle staffe;
+  - zone sismiche: regole per CD"A" e CD"B", combinazioni SLV;
+  - gerarchia delle resistenze;
+  - strutture esistenti;
+  - precompressione;
+  - pali e gruppi di barre.
+  L'esito «Verificata» non le comprende. I dati già scritti nei progetti restano salvati.
+
+
+CHE COSA NON CALCOLA
+
+  Nodi trave-pilastro, pareti, piastre, punzonamento, vibrazioni, effetti del fuoco.
+  L'importazione diretta da SAP2000 non c'è ancora: per ora si incollano le combinazioni.
+  Non ci sono nemmeno: DM 1996, Eurocodice 8, NTC 2008; armature diverse in testa e al
+  piede del pilastro; staffe disegnate a mano indicando le barre da legare.
+
+
+QUANTO È PRECISO
+
+  Il calcestruzzo è integrato sul contorno della sezione, senza dividerla in strisce o fibre.
+  L'errore numerico è sotto lo 0,01% sui momenti resistenti. È controllato con un secondo calcolo,
+  scritto a parte e a strisce di 0,1 mm, su sezioni rettangolari, a T e circolari. Quello che resta
+  dipende dalle ipotesi.
+
+  A parità di ipotesi, il confronto con altri programmi dà:
+  - code_aster (EDF): 39 punti di domini N-M, allo stato limite ultimo e di esercizio, entro lo
+    0,4% (caso SSLS142); 8 armature di progetto entro lo 0,6% (caso SSLL13);
+  - DORO, pilastro 40x40: dominio uguale alle tre cifre che stampa (le tronca, non le arrotonda);
+  - Verifica Sezioni Armate 1.0.3 di Simone Caffè: 80 punti in pressoflessione deviata
+    (rettangolare, a T, a L, circolare) entro lo 0,3%;
+  - section_design_checks: entro lo 0,3% nella parte centrale dei domini, fino all'1,3% in
+    trazione. Con quasi sola compressione lo scarto arriva al 7%, perché quel programma tiene il
+    lembo a 3,5 per mille anche quando la sezione è tutta compressa; le NTC lo riducono.
+  I valori e le ipotesi sono in sorgenti/test/riferimenti.test.js.
+
+  I conti a mano di «Calcoli svolti MConcrete.pdf» sono una prova automatica: 49 grandezze, SLU e
+  SLE, uguali a quelle del programma.
+  Il diagramma momento-curvatura è controllato con un secondo calcolo a strisce, scritto a parte, su
+  419 sezioni (anche a L e in flessione deviata): scarto massimo 0,01% sui momenti, 0,07% su
+  curvature e duttilità.
+
+  La parte «Sezione SLE» è controllata in due modi:
+  - con tre fogli di calcolo di un corso universitario di Tecnica delle costruzioni: a parità di
+    ipotesi, tensioni, soglie di fessurazione, apertura delle fessure e curvature coincidono su
+    tutte le cifre confrontate (sorgenti/test/esercizio.test.js);
+  - con un secondo calcolo a fibre, scritto a parte, su 320 sezioni e 960 combinazioni: scarto
+    massimo 0,05% sulle tensioni, 0,13% sulle curvature.
+
+  Area delle barre: nelle sezioni nuove MConcrete toglie dal calcestruzzo compresso il posto
+  occupato dalle barre. Nelle travi non cambia nulla; nei pilastri il momento resistente scende
+  di solito dello 0,5-2%, fino al 5% quando sono molto compressi. I progetti salvati con le
+  versioni precedenti e i file .slu restano come prima, senza questa correzione. Si cambia in
+  «Criteri di calcolo», con la casella «Togli dal calcestruzzo l'area delle barre».
+
+
+SCELTE DI CALCOLO NELLA PARTE «SEZIONE SLE»
+
+  Chi confronta i risultati con un altro calcolo deve controllare che queste scelte siano uguali.
+  - Acciaio in esercizio: Es = 210.000 MPa, come la Circolare (C4.1.2.2.5). Si può cambiare.
+  - Tensioni: sezione fessurata e un solo coefficiente di omogeneizzazione, di solito n = 15. In
+    alternativa due calcoli, a breve e a lungo termine.
+  - Momenti di decompressione e di formazione delle fessure: sezione integra con le barre
+    omogeneizzate, n = Es/Ecm. Con il solo calcestruzzo il secondo viene più basso.
+  - Deformazione media dell'acciaio: alfa_e = Es/Ecm, come la Circolare. Chi usa 15 trova fessure
+    più piccole, del 5-6% nei casi confrontati.
+  - Queste ultime due scelte seguono NTC e Circolare. Togliendo la spunta «Fessure secondo NTC e
+    Circolare», in «Criteri di esercizio», si usano invece il solo calcestruzzo e alfa_e = n, come
+    in alcuni testi. Risultati, relazione ed Excel dichiarano il metodo semplificato.
+  - Soglia di fessurazione: fctm/1,2 per le fessure, fctm per la curvatura.
+  - Se una combinazione di esercizio apre le fessure, la sezione è considerata fessurata anche nelle
+    altre combinazioni con lo stesso verso del momento.
+  - Curvatura a lungo termine: viscosità e ritiro dalle tabelle delle NTC (11.2.10.6 e 11.2.10.7),
+    modificabili.
+
+
+CONFRONTO CON VCASLU 7.8
+
+  VcaSlu è un altro programma per le sezioni in cemento armato, del Prof. Piero Gelfi. I due
+  programmi hanno codice e metodo di calcolo diversi: per questo il confronto è un buon controllo.
+  Le stesse sezioni sono state calcolate con i due programmi: 160 sezioni casuali, i 20 esempi di
+  VcaSlu, 63 punti di domini M-N e 7 armature di progetto a flessione.
+  Sulle sezioni casuali, con VcaSlu impostato a 2000 rettangolini, lo scarto tipico del momento
+  resistente è 0,01%, il massimo 0,8%.
+  I dati di questo confronto non sono distribuiti, perché contengono file di esempio di VcaSlu.
+
+  I due programmi danno risultati diversi in questi casi:
+  - sezioni nuove: MConcrete toglie dal calcestruzzo l'area delle barre, VcaSlu no (vedi sopra).
+    Per confrontarli togli la casella; le prove qui sopra sono fatte così;
+  - barre date a strati e flessione deviata: VcaSlu le mette tutte sull'asse verticale,
+    MConcrete le distribuisce sulla larghezza;
+  - sezioni circolari: VcaSlu usa un poligono di 50 lati e dà momenti più bassi, fino allo 0,4%;
+  - numero di rettangolini: VcaSlu ne usa 100, se non lo si cambia. Su 284 momenti resistenti
+    ricalcolati a parte il suo errore arriva allo 0,4% nelle travi e nei pilastri poco compressi,
+    al 5% nelle sezioni molto compresse, in più o in meno. Con 2000 rettangolini scende allo
+    0,5%. L'errore di MConcrete sugli stessi momenti è al massimo dello 0,004%;
+  - file .slu con resistenze scritte a mano o fattori di confidenza: quando li riapre, VcaSlu 7.8
+    ricalcola fcd e fyd e non usa quelle salvate. MConcrete usa i valori del file e lo segnala;
+  - flessione deviata: VcaSlu misura il coefficiente in una direzione vicina a quella del momento
+    sollecitante, non identica. La differenza arriva allo 0,4%;
+  - progetto a flessione: VcaSlu tiene fisso x/d = 0,259 e chiede circa l'1% di armatura in più;
+  - dettagli dei pilastri sismici: VcaSlu segue le NTC 2008. In MConcrete sono in via di sviluppo.
+
+
+CONVENZIONI
+
+  N positivo di compressione.
+  Mx positivo comprime il lembo superiore, My positivo il lembo destro.
+  Forze in kN, momenti in kNm, tensioni in MPa, lunghezze in cm o in mm.
+
+
+NOVITÀ DELLA 1.12.0
+
+  - Il programma è diviso in tre parti: «Sezione SLU», «Sezione SLE» ed «Elementi». La sezione si
+    scrive una volta sola e ogni parte ha il suo esito.
+  - «Sezione SLE» è aperta: tensioni nel calcestruzzo e nell'acciaio con le combinazioni rara e
+    quasi permanente.
+  - Fessurazione: momento di decompressione, momento di formazione e apertura delle fessure, con
+    l'area di calcestruzzo efficace segnata nel disegno.
+  - Deformazione della sezione: curvatura a breve e a lungo termine, con viscosità e ritiro, e
+    grafico momento-curvatura in esercizio.
+  - Le fessure si calcolano come chiedono NTC e Circolare. Una spunta in «Criteri di esercizio»
+    permette di passare, per confronto, al metodo semplificato di alcuni testi.
+  - Nella parte SLU si apre il diagramma momento-curvatura fino alla rottura, con la duttilità della
+    sezione. È un'informazione in più: verifiche di duttilità e confinamento con le staffe restano
+    in via di sviluppo, con il lucchetto.
+  - Relazione ed Excel comprendono le due parti, a scelta.
+  - «Elementi» (freccia, snellezza, gerarchia trave-nodo-pilastro) ha il lucchetto: è in via di
+    sviluppo.
+  - Un progetto con combinazioni di esercizio, prima ignorate, ora può risultare non verificato
+    nella parte «Sezione SLE».
+  - Nuovo documento «Calcoli svolti MConcrete.pdf»: tutti i conti di una trave e di un pilastro
+    rettangolari, SLU e SLE, svolti a mano e confrontati con il programma.
+  - La parte SLU dà gli stessi risultati della 1.11.0.
+
+
+NOVITÀ DELLA 1.11.0
+
+  - Le zone sismiche sono in via di sviluppo, con il lucchetto: comportamento dissipativo e non
+    dissipativo, regole per CD"A" e CD"B", combinazioni SLV.
+  - Nei progetti che contengono questi dati restano salvati, ma non sono verificati: un avviso lo
+    dice. Un limite sismico che prima risultava non rispettato ora non è più segnalato.
+  - «Altezza libera di inflessione» compare solo per i pilastri, dove serve.
+  - Per le sezioni non sismiche i risultati sono quelli della 1.10.0.
+
+
+NOVITÀ DELLA 1.10.0
+
+  - All'avvio un avviso segnala se è uscita una versione nuova, con le novità e il collegamento per
+    scaricarla.
+  - Il controllo legge soltanto da GitHub: sezioni e progetti non vengono inviati. Si spegne dal
+    pulsante «?».
+  - I calcoli sono quelli della 1.9.1.
+
+
+NOVITÀ DELLA 1.9.1
+
+  Nuovo logo nell'icona, nella finestra, nel manuale e nella pagina GitHub. I calcoli sono quelli
+  della 1.9.0.
+
+
+NOVITÀ DELLA 1.9.0
+
+  Il programma verifica solo la resistenza a flessione retta, pressoflessione retta e deviata, con i
+  limiti normativi segnalati a parte. Hanno il lucchetto anche esercizio, snellezza e secondo
+  ordine, duttilità e momento-curvatura, precompressione, pali e gruppi di barre.
+  Un progetto che prima non era verificato per una di queste voci ora può risultare «Verificata».
+  Attenzione ai pilastri snelli: il momento non è più aumentato per il secondo ordine.
+  I progetti con cavi o con sole barre si aprono ancora, ma senza esito.
+  Gli esempi sono tre, uno per tipo di verifica.
+  Tema scuro nero, senza sfumature marroni. I momenti resistenti sono quelli della 1.8.0.
+
+
+NOVITÀ DELLA 1.8.0
+
+  Colori nuovi, in chiaro e in scuro: arancio per il programma, rosso cremisi per la compressione,
+  blu per la trazione, ocra per gli avvisi. Calcoli e risultati sono quelli della 1.7.0.
+
+
+NOVITÀ DELLA 1.7.0
+
+  Questa versione si concentra sulla resistenza a flessione retta, pressoflessione retta e deviata.
+  Taglio e torsione, gerarchia delle resistenze e strutture esistenti hanno un lucchetto, «in via di
+  sviluppo»: non entrano più nell'esito, nella relazione e in «Progetta armatura».
+  Un progetto che prima risultava non verificato per il taglio ora può risultare «Verificata»:
+  l'esito riguarda solo le verifiche attive. Momenti resistenti e domini non cambiano.
+
+
+NOVITÀ DELLA 1.6.0
+
+  Avvertenza sull'uso del programma: solo per confronto e predimensionamento. Compare al primo avvio
+  e va accettata, poi si ritrova con «?», sotto i risultati, nella relazione, nel file Excel e nel
+  manuale. Licenza GNU GPL 3.0 o successiva. Calcoli e risultati sono quelli della 1.5.0.
+
+
+NOVITÀ DELLA 1.5.0
+
+  Il programma cambia nome: ArmaSLU diventa MConcrete. Calcoli e risultati sono quelli della 1.4.1.
+  - I progetti nuovi si salvano come .mconcrete. Quelli .armaslu si aprono ancora.
+  - Il lavoro salvato da solo e le preferenze passano al nuovo nome al primo avvio. Se una finestra
+    di ArmaSLU è ancora aperta, il passaggio avviene la volta dopo.
+  - Se aprivi i progetti con un doppio clic, indica di nuovo il programma (vedi «File»).
+
+
+NOVITÀ DELLA 1.4.1
+
+  Cambiano solo i testi: programma, relazione, manuale e questo file presentano il programma come
+  progetto indipendente. Calcoli e risultati sono quelli della 1.4.0.
+
+
+NOVITÀ DELLA 1.4.0
+
+  Il calcolo della sezione è separato dai limiti normativi. La sezione si calcola sempre così com'è
+  e «Verificata» o «Non verificata» dipende solo dal calcolo. I limiti non rispettati (ferri troppo
+  vicini, copriferro, armature minime e massime, staffe, dimensioni) stanno in un riquadro a parte,
+  con valore, limite e paragrafo delle NTC, della Circolare o dell'Eurocodice 2. Lo stesso vale per
+  le schede, la relazione, il file Excel e «Progetta armatura».
+  Quindi cambia l'esito di alcune sezioni: per esempio un pilastro senza staffe che resiste ora è
+  «Verificata», con il limite «Staffe assenti» segnalato a parte.
+  Momenti resistenti, domini, taglio ed esercizio danno gli stessi numeri della 1.3.0.
+
+  Regole corrette. Questi casi non erano segnalati e vanno ricontrollati:
+  - pilastri con barre a strati o per coordinate: mancava l'interasse massimo fra le barre
+    (30 cm, 25 cm in zona sismica);
+  - travi con momento attorno a y: armatura minima, staffe e passo erano controllati sui lembi
+    superiore e inferiore invece che su quelli laterali;
+  - travi: il massimo del 4% era controllato solo sull'armatura tesa, ora anche sulla compressa;
+  - copriferro: era solo un'indicazione, ora è un limite come gli altri.
+  Interferro: il limite max(diametro; 20 mm; aggregato + 5 mm) era attribuito alle NTC, che non
+  danno numeri. È dell'Eurocodice 2 (UNI EN 1992-1-1, 8.2). Con diametri diversi ora conta ogni
+  coppia di barre, non il diametro più grande della sezione.
+
+  Aggiunti: copriferro delle barre per l'aderenza, vita nominale di 100 anni, elementi a piastra,
+  tolleranza di posa modificabile, diametri ammessi per B450A e B450C, avviso per spessori sotto
+  i 50 mm. Le opzioni sono in «Criteri di calcolo».
+
+  Nelle travi sismiche con momento sia attorno a x sia attorno a y, le regole sismiche e il taglio
+  da gerarchia sono controllati solo per il momento attorno a x: un avviso lo dice.
+
+
+NOVITÀ DELLA 1.3.0
+
+  Un progetto nuovo parte da una sezione vuota, senza misure, armature o copriferro già scritti.
+  Le caselle da riempire sono evidenziate e l'esito compare solo quando i dati ci sono tutti.
+  I modelli di prima restano nei menu «Nuovo» e «+», sotto «Sezione vuota».
+  Le staffe possono restare non inserite: un avviso dice che cosa non è controllato.
+
+  Errore corretto, a sfavore di sicurezza. Nelle versioni precedenti due verifiche impossibili
+  risultavano soddisfatte, e l'esito generale poteva essere «Verificata»:
+  - pilastri con staffe «nessuna»: la mancanza delle staffe non era segnalata come errore;
+  - torsione senza staffe: il coefficiente era infinito, ma la verifica risultava superata.
+  I pilastri senza staffe e le torsioni senza staffe già calcolati vanno ricontrollati.
+  Le sezioni con staffe danno gli stessi numeri e lo stesso esito generale della 1.2.0. In quelle
+  già non verificate per troppa compressione, ora anche la riga «bielle compresse» della torsione
+  risulta non soddisfatta.
+
+
+NOVITÀ DELLA 1.2.0
+
+  I tre tipi di verifica sono distinti, e si scelgono in alto a sinistra:
+  - flessione retta: N è fisso a 0. Il momento resistente è un solo numero per verso, segnato nel
+    dominio N-M sulla linea N = 0;
+  - pressoflessione retta: scrivi N e un solo momento. Il grafico segna il momento resistente
+    all'N della combinazione;
+  - pressoflessione deviata: scrivi N, Mx e My, che agiscono insieme.
+  Le colonne che il tipo non usa sono bloccate a 0. I valori già scritti non si cancellano: se non
+  sono considerati, un avviso lo dice, anche nella relazione.
+  Se si incollano dati con N o con entrambi i momenti, il tipo cambia da solo e lo segnala.
+
+  Il motore di calcolo non è cambiato. I progetti già salvati si aprono con il tipo ricavato dalle
+  loro combinazioni e danno gli stessi risultati della 1.1.0.
+
+
+NOVITÀ DELLA 1.1.0
+
+  Calcolo più preciso:
+  - area delle barre tolta dal calcestruzzo compresso, nelle sezioni nuove;
+  - sezioni circolari con 180 lati invece di 64;
+  - tensioni di esercizio a breve e a lungo termine, a scelta;
+  - fessure con più strati di barre: altezza utile al baricentro delle barre tese. L'apertura
+    cresce di solito meno del 7%, nei casi peggiori del 15%;
+  - fessure delle sezioni circolari: l'area efficace è l'anello lungo il bordo. Prima il risultato
+    cambiava anche del 50% secondo come le barre erano girate rispetto al momento, ora al massimo
+    del 7%. È un'interpretazione: la Circolare mostra solo sezioni a lati dritti;
+  - fessure: ricoprimento ricavato dalla posizione vera delle barre;
+  - x/d con l'altezza utile al baricentro delle barre tese.
+
+  Errori corretti. Nella 1.0.1 questi casi davano risultati sbagliati e vanno ricontrollati.
+  A sfavore di sicurezza:
+  - fessure con barre distanti fra loro più di 5 (c + diametro/2), come nelle solette spesse e
+    nelle platee: mancava la formula della Circolare e l'apertura poteva uscire meno della metà;
+  - fessure delle sezioni precompresse: erano usati i limiti delle armature ordinarie;
+  - fessure delle sezioni tutte tese: era controllato un solo lembo;
+  - colonna modello con la curvatura nominale e barre su tutti i lati: il momento del secondo
+    ordine era circa il 6% più basso;
+  - pilastri sismici con barre o forma non simmetriche: il taglio da gerarchia era controllato per
+    un solo verso del sisma;
+  - pilastri circolari sismici: mancava la distanza massima fra le barre trattenute.
+  A favore di sicurezza, o con effetto piccolo nei due sensi:
+  - travi in CD"A", zona dissipativa: il taglio usava il passo delle staffe fuori zona, quindi la
+    resistenza era troppo bassa;
+  - travi sismiche: il taglio da gerarchia usava l'altezza utile del lembo opposto.
+
+  Aggiunti: classe minima del calcestruzzo e tipo di acciaio in zona sismica, copriferro per la
+  durabilità (indicativo), ancoraggi nei nodi, avvisi su quello che non viene controllato.
+
+
+NOVITÀ DELLA 1.0.1
+
+  Corretta l'apertura dei file .slu. Chi li ha importati con la 1.0 deve importarli di nuovo:
+  i file di VcaSlu 7.8 erano letti in parte sbagliati e quelli di VcaSlu 6 davano un momento
+  resistente troppo alto.
+
+
+PROGETTO INDIPENDENTE E LICENZA
+
+  Codice e metodo di calcolo di MConcrete sono scritti da zero, sulla base delle NTC 2018 e della
+  Circolare 7/2019. MConcrete non è collegato ad altri programmi né ai loro autori.
+  VcaSlu e gli altri programmi citati appartengono ai rispettivi autori: sono nominati solo per i
+  confronti dei risultati e, nel caso di VcaSlu, perché MConcrete può importare i file .slu.
+
+  MConcrete è un software libero: si può usare, copiare e modificare secondo la licenza GNU General
+  Public License, versione 3 o successiva (file LICENSE). È distribuito SENZA ALCUNA GARANZIA.
+
+  Il codice è nella cartella sorgenti. Con Node.js:
+    npm test                    esegue le prove del motore di calcolo
+    node launcher/exe.mjs       ricrea MConcrete.html, MConcrete.exe e gli esempi
