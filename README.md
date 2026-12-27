@@ -17,23 +17,25 @@ Verifica di sezioni in cemento armato secondo le NTC 2018 e la Circolare 7/2019:
 >
 > Il codice è tutto pubblico in questa pagina. Scarica MConcrete solo da qui.
 
-Vai all'[ultima versione](../../releases/latest) e scarica uno di questi file:
+### [Scarica MConcrete 1.12.0](../../releases/latest/download/MConcrete-1.12.0.zip)
+
+È un solo file zip, per Windows. Estrai tutto in una cartella e apri `MConcrete.exe` con un doppio clic: non c'è niente da installare. Serve Edge o Chrome, già presenti in quasi tutti i computer.
+
+Dentro lo zip trovi:
 
 | File | A che cosa serve |
 |---|---|
-| `MConcrete.exe` | Il programma. Si apre con un doppio clic. Serve Edge o Chrome, già presenti in quasi tutti i computer. |
+| `MConcrete.exe` | Il programma. |
 | `MConcrete.html` | Lo stesso programma in una scheda del browser, senza eseguibile. |
 | `Manuale MConcrete.pdf` | Tutti i comandi, con un esempio passo per passo. |
 | `Calcoli svolti MConcrete.pdf` | Tutti i conti che fa il programma, passaggio per passaggio: una trave e un pilastro rettangolari, SLU e SLE, con formule, numeri e paragrafi di norma. |
-| `MConcrete-1.12.0.zip` | Tutto insieme, con un esempio per ogni tipo di verifica. |
+| `Esempi` | Un progetto pronto per ogni tipo di verifica. |
 
-Nella pagina della versione trovi le impronte SHA-256, per controllare che i file siano quelli originali.
-
-Gli aggiornamenti non sono automatici: quando esce una versione nuova va scaricata da qui.
+Nella [pagina della versione](../../releases/latest) c'è l'impronta SHA-256 dello zip, per controllare che sia quello originale. Lì GitHub aggiunge da solo due file «Source code»: contengono il codice e non servono per usare il programma.
 
 ## Aggiornamenti
 
-All'avvio MConcrete legge da GitHub se è uscita una versione nuova e, se c'è, mostra le novità. Non invia sezioni, progetti o altri dati scritti nel programma. L'avviso si spegne dal pulsante «?».
+All'avvio MConcrete legge da GitHub se è uscita una versione nuova e, se c'è, mostra le novità. Non si aggiorna da solo: la versione nuova si scarica da qui. Non invia sezioni, progetti o altri dati scritti nel programma. L'avviso si spegne dal pulsante «?».
 
 ## Che cosa calcola
 
@@ -66,7 +68,7 @@ Legge i propri progetti (`.mconcrete`), i disegni `.dxf`, le combinazioni da Exc
 - Allo stato limite ultimo il calcestruzzo segue il legame parabola-rettangolo, l'acciaio quello elastico-plastico delle NTC 2018.
 - Le risultanti del calcestruzzo sono integrate sul contorno della sezione, senza dividerla in strisce o fibre. L'asse neutro si cerca nella direzione del momento assegnato.
 
-Ogni passaggio si può controllare in `Calcoli svolti MConcrete.pdf`, fra i file da scaricare: i conti sono svolti a mano e messi accanto ai risultati del programma. Precisione, ipotesi e confronti con altri programmi sono descritti in [LEGGIMI.txt](LEGGIMI.txt). Le prove automatiche sono in [`sorgenti/test`](sorgenti/test).
+Ogni passaggio si può controllare in `Calcoli svolti MConcrete.pdf`, dentro lo zip da scaricare: i conti sono svolti a mano e messi accanto ai risultati del programma. Precisione, ipotesi e confronti con altri programmi sono descritti in [LEGGIMI.txt](LEGGIMI.txt). Le prove automatiche sono in [`sorgenti/test`](sorgenti/test).
 
 ## Segnalare un errore
 
