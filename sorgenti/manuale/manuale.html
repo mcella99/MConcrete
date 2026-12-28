@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <!-- Manuale di MConcrete. PDF: msedge --headless=new --no-pdf-header-footer --print-to-pdf="Manuale MConcrete.pdf" manuale.html -->
-<html lang="it"><head><meta charset="utf-8"><title>Manuale di MConcrete 1.13.0</title><style>
-@page{size:A4;margin:14mm 16mm 16mm;@bottom-right{content:counter(page);font:9pt "Segoe UI";color:#666}@bottom-left{content:"Manuale di MConcrete 1.13.0";font:9pt "Segoe UI";color:#666}}
+<html lang="it"><head><meta charset="utf-8"><title>Manuale di MConcrete 1.14.0</title><style>
+@page{size:A4;margin:14mm 16mm 16mm;@bottom-right{content:counter(page);font:9pt "Segoe UI";color:#666}@bottom-left{content:"Manuale di MConcrete 1.14.0";font:9pt "Segoe UI";color:#666}}
 *{box-sizing:border-box}body{margin:0;font:9.4pt/1.4 "Segoe UI",sans-serif;color:#1b1d20}h1{font:700 25pt/1.1 Bahnschrift,"Segoe UI";margin:0 0 4pt}.logo{display:block;height:40pt;margin:0 0 12pt}
 h2{font:700 14.5pt/1.2 Bahnschrift,"Segoe UI";margin:14pt 0 4pt;break-after:avoid}h3{font:600 10.8pt/1.3 "Segoe UI";margin:10pt 0 3pt;break-after:avoid}p{margin:0 0 5pt}ul,ol{margin:0 0 6pt;padding-left:15pt}li{margin:0 0 2.5pt}
 table{width:100%;border-collapse:collapse;margin:3pt 0 7pt}td,th{text-align:left;vertical-align:top;padding:3.4pt 7pt 3.4pt 0;border-bottom:.6pt solid #d5d7da}th{font-weight:600}td:first-child{font-weight:600;width:29%}tr{break-inside:avoid}tr:nth-last-child(2){break-after:avoid}thead{display:table-header-group}
 .fig{position:relative;overflow:hidden;aspect-ratio:1600/861;border:.6pt solid #999;margin:7pt 0 5pt;break-inside:avoid}.fig img{width:100%;display:block}.n{display:inline-block;width:15pt;height:15pt;border-radius:50%;background:#ff6a13;color:#111;font:700 9.5pt/15pt "Segoe UI";text-align:center}.fig .n{position:absolute;transform:translate(-50%,-50%);border:1pt solid #111;width:17pt;height:17pt}
 .box{border:.8pt solid #1b1d20;padding:6pt 9pt;margin:6pt 0;break-inside:avoid}sub{font-size:72%}.k td:first-child{width:24%}.k td:nth-child(2){width:31%}.k4 td:nth-child(3){white-space:nowrap}small{font-weight:400;color:#555}kbd{border:.6pt solid #888;border-radius:2pt;padding:0 3pt;font:9pt "Segoe UI"}
 </style></head><body>
-<img class="logo" src="../launcher/logo-chiaro.svg" alt="MConcrete"><h1>Manuale</h1><p>Versione 1.13.0. Verifica e progetto delle armature di sezioni in cemento armato secondo le NTC 2018.</p>
+<img class="logo" src="../launcher/logo-chiaro.svg" alt="MConcrete"><h1>Manuale</h1><p>Versione 1.14.0. Verifica e progetto delle armature di sezioni in cemento armato secondo le NTC 2018.</p>
 <div class="box"><b>Solo per confronto e predimensionamento.</b> MConcrete non sostituisce il calcolo strutturale né le verifiche del progettista. Il testo completo è nell'ultima pagina.</div>
 <h2>Che cosa fa</h2>
 <p>Dai la forma della sezione, le armature, i materiali e le sollecitazioni. MConcrete dice subito se la sezione è verificata, mostra i calcoli e, se vuoi, cerca le armature al posto tuo.</p>
@@ -87,7 +87,7 @@ Con il centro delle barre a 4 cm VcaSlu dà 260,1 kNm. La piccola differenza che
 <h2>Avvio e aggiornamenti</h2>
 <p><b>La prima volta può passare circa un minuto</b> prima che si apra la finestra: l'antivirus controlla il file, che è nuovo. Fai doppio clic una volta sola e aspetta. Succede di nuovo dopo ogni aggiornamento. </p>
 <p>Se compare <b>«PC protetto da Windows»</b> o l'antivirus chiede conferma, è perché il programma è nuovo e non lo riconoscono ancora. Se lo hai scaricato dalla pagina ufficiale premi «Ulteriori informazioni» e poi «Esegui comunque». Se preferisci non farlo, o se la finestra resta nera, apri MConcrete.html: è lo stesso programma nel browser.</p>
-<p>All'avvio MConcrete controlla su GitHub se è uscita una versione nuova. Se c'è, un riquadro in basso a destra riporta le novità. «Vai al download» apre la pagina da cui scaricarla, «Più tardi» la ripropone al prossimo avvio, «Ignora questa versione» non la mostra più. Per aggiornare chiudi MConcrete e sostituisci il vecchio file con quello nuovo.</p>
+<p>All'avvio MConcrete controlla su GitHub se è uscita una versione nuova. Se c'è, un riquadro in basso a destra riporta le novità. «Scarica» prende subito lo zip della versione nuova, «Più tardi» la ripropone al prossimo avvio, «Ignora questa versione» non la mostra più. MConcrete non si aggiorna da solo: scaricato lo zip, chiudi il programma, estrai i file nella cartella di prima e scegli «Sostituisci i file». Preferenze e salvataggio automatico restano. Se estrai in un'altra cartella, prima di cancellare quella vecchia sposta i progetti salvati lì dentro.</p>
 <p>Il controllo legge soltanto: sezioni e progetti non vengono inviati. GitHub riceve l'indirizzo IP, come quando si apre una pagina web. Senza rete il programma funziona lo stesso. Dal pulsante «?» puoi controllare subito o spegnere l'avviso.</p>
 <h2>Che cosa non calcola</h2>
 <p>In via di sviluppo, con il lucchetto: freccia, taglio e torsione, snellezza e secondo ordine, verifiche di duttilità, confinamento con le staffe, zone sismiche (CD"A", CD"B" e combinazioni SLV), gerarchia delle resistenze, strutture esistenti, precompressione, pali e gruppi di barre.</p>

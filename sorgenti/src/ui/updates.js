@@ -21,11 +21,16 @@ export async function checkUpdates(asked = false) {
 }
 
 const close = () => { S.update = null; redraw(); };
+const page = (o, t) => h('a', { ...o, href: PAGE, target: '_blank', rel: 'noopener noreferrer' }, t);
 export function UpdateCard() {
   const u = S.update; if (!u) return null; const many = u.items.length > 1;
   const body = (L) => { const li = L.filter((r) => r.li), p = L.filter((r) => !r.li); return [p.map((r) => h('p', null, r.t)), li.length ? h('ul', null, li.map((r) => h('li', null, r.t))) : null]; };
   return h('section', { class: 'upd', key: 'upd', role: 'status', 'aria-label': 'Aggiornamento disponibile' },
     h('h2', null, `È uscito MConcrete ${u.v}`), h('p', { class: 'hint' }, `Tu hai la versione ${current()}.`),
     h('div', { class: 'upd-b' }, u.items.map((it) => [many ? h('h3', null, `Novità della ${it.v}`) : it.lines.length ? h('h3', null, 'Novità') : null, it.lines.length ? body(it.lines) : many ? h('p', null, 'Le novità sono nella pagina della versione.') : null])),
-    h('div', { class: 'upd-f' }, h('a', { class: 'btn primary', href: PAGE, target: '_blank', rel: 'noopener noreferrer' }, 'Vai al download'), btn('Più tardi', close), h('button', { type: 'button', class: 'link', onclick: () => { setPrefs((p) => { p.skip = u.v; }); close(); } }, 'Ignora questa versione')));
+    h('div', { class: 'upd-f' }, u.zip ? h('a', { class: 'btn primary', href: u.zip, rel: 'noreferrer' }, `Scarica la ${u.v}`) : page({ class: 'btn primary' }, 'Vai al download'),
+      btn('Più tardi', close), h('button', { type: 'button', class: 'link', onclick: () => { setPrefs((p) => { p.skip = u.v; }); close(); } }, 'Ignora questa versione')),
+    h('div', { class: 'upd-s' }, h('h3', null, 'Come si aggiorna'),
+      h('ol', null, h('li', null, u.zip ? 'Scarica il file con il pulsante qui sopra.' : 'Scarica lo zip dalla pagina della versione.'), h('li', null, 'Chiudi MConcrete.'), h('li', null, 'Estrai lo zip nella cartella di prima e scegli «Sostituisci i file».')),
+      h('p', { class: 'hint' }, 'Preferenze e salvataggio automatico restano.', u.zip ? [' Se il download non parte, ', page({}, 'apri la pagina della versione'), '.'] : null)));
 }

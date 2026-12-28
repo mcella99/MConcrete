@@ -37,8 +37,12 @@ AVVIO
 AGGIORNAMENTI
 
   All'avvio il programma controlla su GitHub se è uscita una versione nuova e, se c'è, mostra le
-  novità e il collegamento per scaricarla. Per aggiornare chiudi MConcrete e sostituisci il vecchio
-  file con quello nuovo.
+  novità e il pulsante per scaricarla. MConcrete non si aggiorna da solo:
+    1. scarica lo zip della versione nuova;
+    2. chiudi MConcrete;
+    3. estrai lo zip nella cartella di prima e scegli «Sostituisci i file».
+  Preferenze e salvataggio automatico restano. Se estrai in un'altra cartella, prima di cancellare
+  quella vecchia sposta i progetti salvati lì dentro.
   Il controllo legge soltanto: sezioni, progetti e altri dati scritti nel programma non vengono
   inviati. GitHub riceve l'indirizzo IP, come quando si apre una pagina web.
   Senza rete il programma funziona lo stesso. L'avviso si spegne dal pulsante «?».
@@ -239,6 +243,16 @@ CONVENZIONI
   Forze in kN, momenti in kNm e tensioni in MPa, oppure in kg, kgm e kg/cm². Lunghezze in cm o mm.
   Le unità si scelgono in alto a destra. Qui kg è il chilogrammo forza: 1 kN = 101,97 kg,
   1 MPa = 10,197 kg/cm². I progetti salvati restano in kN e MPa, quindi si aprono con entrambe.
+
+
+NOVITÀ DELLA 1.14.0
+
+  - L'avviso di aggiornamento ha un pulsante che scarica subito la versione nuova, senza cercarla
+    nella pagina di GitHub.
+  - Sotto il pulsante ci sono i tre passaggi per aggiornare. Preferenze e salvataggio automatico
+    restano.
+  - L'avviso rinnovato si vede dal prossimo aggiornamento, con questa versione già installata.
+  - I calcoli non sono cambiati.
 
 
 NOVITÀ DELLA 1.13.0

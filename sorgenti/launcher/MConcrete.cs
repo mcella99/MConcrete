@@ -19,8 +19,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("MConcrete")]
 [assembly: AssemblyDescription("Verifica e progetto delle armature di sezioni in cemento armato")]
 [assembly: AssemblyCopyright("Licenza GNU GPL 3.0 o successiva")]
-[assembly: AssemblyVersion("1.13.0.0")]
-[assembly: AssemblyFileVersion("1.13.0.0")]
+[assembly: AssemblyVersion("1.14.0.0")]
+[assembly: AssemblyFileVersion("1.14.0.0")]
 
 static class Program
 {

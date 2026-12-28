@@ -1,7 +1,7 @@
 // Avviso di aggiornamento: confronto delle versioni e lettura delle novita'.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { API, PAGE, REPO, newer, news, updateFrom } from '../src/app/update.js';
+import { API, PAGE, REPO, newer, news, updateFrom, zipOf } from '../src/app/update.js';
 
 const rel = (tag_name, body = '', o = {}) => ({ tag_name, body, draft: false, prerelease: false, ...o });
 
@@ -23,6 +23,15 @@ test('versioni pubblicate: contano solo quelle più recenti, senza bozze e prove
   assert.equal(updateFrom(L, '1.12.0'), null); assert.equal(updateFrom([], '1.0.0'), null);
   for (const bad of [null, undefined, { message: 'Not Found' }, 'x']) assert.equal(updateFrom(bad, '1.0.0'), null);
   assert.equal(updateFrom(L, ''), null);
+});
+
+test('zip da scaricare: indirizzo composto dal numero, solo se il file esiste', () => {
+  const file = (name, state = 'uploaded') => ({ name, state, browser_download_url: 'https://esempio.it/altro.exe' }), z = (v) => `https://github.com/${REPO}/releases/download/v${v}/MConcrete-${v}.zip`;
+  assert.equal(zipOf(rel('v1.14.0', '', { assets: [file('altro.txt'), file('MConcrete-1.14.0.zip')] })), z('1.14.0'));
+  for (const bad of [rel('v1.14.0'), rel('v1.14.0', '', { assets: [] }), rel('v1.14.0', '', { assets: 'x' }), rel('v1.14.0', '', { assets: [null, file('MConcrete-1.13.0.zip'), file('MConcrete-1.14.0.exe')] }), rel('v1.14.0', '', { assets: [file('MConcrete-1.14.0.zip', 'new')] }),
+    rel('1.14.0', '', { assets: [file('MConcrete-1.14.0.zip')] }), rel('v1.14', '', { assets: [file('MConcrete-1.14.0.zip')] }), rel('v1.14.0/../x', '', { assets: [file('MConcrete-1.14.0.zip')] }), rel('prova'), null]) assert.equal(zipOf(bad), null);
+  const L = [rel('v1.13.0', '', { assets: [file('MConcrete-1.13.0.zip')] }), rel('v1.14.0', '', { assets: [file('MConcrete-1.14.0.zip')] })];
+  assert.equal(updateFrom(L, '1.12.0').zip, z('1.14.0')); assert.equal(updateFrom([L[0], rel('v1.14.0')], '1.12.0').zip, null); // mai lo zip di una versione piu' vecchia
 });
 
 test('gli indirizzi sono solo quelli di GitHub', () => {

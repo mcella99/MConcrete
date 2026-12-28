@@ -17,7 +17,7 @@ Verifica di sezioni in cemento armato secondo le NTC 2018 e la Circolare 7/2019:
 >
 > Il codice è tutto pubblico in questa pagina. Scarica MConcrete solo da qui.
 
-### [Scarica MConcrete 1.13.0](../../releases/latest/download/MConcrete-1.13.0.zip)
+### [Scarica MConcrete 1.14.0](../../releases/latest/download/MConcrete-1.14.0.zip)
 
 È un solo file zip, per Windows. Estrai tutto in una cartella e apri `MConcrete.exe` con un doppio clic: non c'è niente da installare. Serve Edge o Chrome, già presenti in quasi tutti i computer.
 
@@ -35,7 +35,7 @@ Nella [pagina della versione](../../releases/latest) c'è l'impronta SHA-256 del
 
 ## Aggiornamenti
 
-All'avvio MConcrete legge da GitHub se è uscita una versione nuova e, se c'è, mostra le novità. Non si aggiorna da solo: la versione nuova si scarica da qui. Non invia sezioni, progetti o altri dati scritti nel programma. L'avviso si spegne dal pulsante «?».
+All'avvio MConcrete legge da GitHub se è uscita una versione nuova e, se c'è, mostra le novità e il pulsante per scaricarla. Non si aggiorna da solo: scaricato lo zip, chiudi MConcrete, estrai i file nella cartella di prima e scegli «Sostituisci i file». Non invia sezioni, progetti o altri dati scritti nel programma. L'avviso si spegne dal pulsante «?».
 
 ## Che cosa calcola
 

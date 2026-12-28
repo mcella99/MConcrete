@@ -3,7 +3,7 @@
 
 export const REPO = 'mconcrete-app/MConcrete';
 export const API = `https://api.github.com/repos/${REPO}/releases?per_page=30`;
-export const PAGE = `https://github.com/${REPO}/releases/latest`; // l'indirizzo da aprire e' fisso, mai preso dalla risposta
+export const PAGE = `https://github.com/${REPO}/releases/latest`; // gli indirizzi si scrivono qui, mai presi dalla risposta
 
 const parts = (v) => { const m = /^v?(\d{1,4})\.(\d{1,4})(?:\.(\d{1,4}))?$/.exec(String(v ?? '').trim()); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
 /** Vero se la versione a viene dopo la b; falso se una delle due non si legge. */
@@ -23,9 +23,14 @@ export function news(body, max = 12) {
   }
   return out.slice(0, max).map((r) => ({ ...r, t: r.t.length > 280 ? r.t.slice(0, 279) + '…' : r.t }));
 }
+/** Indirizzo dello zip di una versione, composto dal numero: solo se quella versione lo contiene davvero, altrimenti null. */
+export function zipOf(r) {
+  const p = parts(r?.tag_name); if (!p) return null; const v = p.join('.'), name = `MConcrete-${v}.zip`;
+  return r.tag_name === `v${v}` && Array.isArray(r.assets) && r.assets.some((a) => a && a.name === name && a.state === 'uploaded') ? `https://github.com/${REPO}/releases/download/v${v}/${name}` : null;
+}
 /** Dalle versioni pubblicate, quelle piu' recenti di quella in uso: null se non ce ne sono. Bozze e versioni di prova non contano. */
 export function updateFrom(list, current) {
   if (!Array.isArray(list)) return null;
-  const items = list.filter((r) => r && !r.draft && !r.prerelease && newer(r.tag_name, current)).map((r) => ({ v: String(r.tag_name).trim().replace(/^v/, ''), lines: news(r.body) })).sort((a, b) => (newer(a.v, b.v) ? -1 : 1));
-  return items.length ? { v: items[0].v, items: items.slice(0, 5) } : null;
+  const items = list.filter((r) => r && !r.draft && !r.prerelease && newer(r.tag_name, current)).map((r) => ({ v: String(r.tag_name).trim().replace(/^v/, ''), lines: news(r.body), zip: zipOf(r) })).sort((a, b) => (newer(a.v, b.v) ? -1 : 1));
+  return items.length ? { v: items[0].v, zip: items[0].zip, items: items.slice(0, 5) } : null;
 }
