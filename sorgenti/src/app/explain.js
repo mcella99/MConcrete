@@ -27,8 +27,17 @@ export function valueText(q) {
   return `${t(q.value)} ${q.op === '>=' ? (q.ok ? '≥' : '<') : q.ok ? '≤' : '>'} ${t(q.limit)}${q.unit ? ' ' + q.unit.replace('²', '^{2}') : ''}`;
 }
 export const unmetText = (n) => (n === 1 ? '1 limite normativo non rispettato' : `${n} limiti normativi non rispettati`);
+export const isBlank = (l) => ['N', 'Mx', 'My', 'Vy', 'Vx', 'T'].every((k) => !l[k]);
+/** Parte senza sollecitazioni scritte: non c'e' niente da verificare, quindi nessun esito. */
+export const noLoads = (R) => !R.onlyBars && R.loads.every((l) => !l.items.length || isBlank(l.load));
+/** Righe preparate ma lasciate vuote quando altre sono scritte: valgono zero e risulterebbero verificate, quindi va detto. */
+export function blankText(R) {
+  const q = R.onlyBars || noLoads(R) ? [] : R.loads.filter((l) => l.items.length && isBlank(l.load)).map((l) => `«${l.load.name || LOAD_TYPES[l.load.type].label}»`);
+  if (!q.length) return '';
+  return q.length === 1 ? `${q[0]} è ancora da scrivere: per ora conta come zero.` : `${q.length > 4 ? `${q.length} combinazioni` : `${q.slice(0, -1).join(', ')} e ${q[q.length - 1]}`} sono ancora da scrivere: per ora contano come zero.`;
+}
 /** Esito in una riga: prima la resistenza, poi i limiti normativi, che non la cambiano. */
-export const verdictText = (R) => `${R.ok ? 'verificata' : 'non verificata'}, coefficiente ${fmt(R.ratio, 2)}${R.unmet && R.unmet.length ? '; ' + unmetText(R.unmet.length) : ''}`;
+export const verdictText = (R) => (noLoads(R) ? 'nessuna sollecitazione' : `${R.ok ? 'verificata' : 'non verificata'}, coefficiente ${fmt(R.ratio, 2)}${R.unmet && R.unmet.length ? '; ' + unmetText(R.unmet.length) : ''}`);
 
 /** Angolo dell'asse neutro rispetto all'orizzontale, in gradi fra -90 e 90. */
 export function neutralAngle(st) {
@@ -36,6 +45,15 @@ export function neutralAngle(st) {
   while (a > 90) a -= 180;
   while (a <= -90) a += 180;
   return Math.abs(a) < 0.05 ? 0 : a;
+}
+
+const OVER = 'Lo sforzo normale supera da solo la resistenza della sezione.', UNSTABLE = "L'elemento è instabile: i momenti del secondo ordine crescono più della resistenza.";
+/** Verifica a flessione senza uno stato di rottura da disegnare: [riga fra i risultati, avviso sul disegno o null]. */
+export function noStateText(f) {
+  if (f.unstable) return ['elemento instabile', UNSTABLE];
+  if (f.pureAxial && f.ok) return [f.axial > 1e-9 ? 'solo sforzo normale, M = 0' : 'nessuna sollecitazione', null];
+  if (f.outOfAxial || f.pureAxial) return ['N oltre la resistenza', OVER];
+  return ['nessuna resistenza in questa direzione', 'Con questo sforzo normale la sezione non ha resistenza nella direzione del momento.'];
 }
 
 function flexLines(q, s, R) {
@@ -49,7 +67,7 @@ function flexLines(q, s, R) {
   if (L.torsion) out.push(`N ridotto di ${kN(L.torsion.Al * L.mat.steel.fyd)} per l'armatura longitudinale impegnata dalla torsione.`);
   if (s.opts.shift) out.push('Momento aumentato di V·a_{1}, con a_{1} = 0,9·d·cot θ/2 [4.1.30].');
   if (f.unstable) { out.push("L'elemento è instabile: il momento del secondo ordine cresce più della resistenza."); return out; }
-  if (f.outOfAxial) { out.push("Lo sforzo normale supera da solo la resistenza della sezione."); return out; }
+  if (f.outOfAxial) { out.push(OVER); return out; }
   const st = f.state;
   if (st) {
     const th = neutralAngle(st);

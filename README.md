@@ -17,7 +17,7 @@ Verifica di sezioni in cemento armato secondo le NTC 2018 e la Circolare 7/2019:
 >
 > Il codice è tutto pubblico in questa pagina. Scarica MConcrete solo da qui.
 
-### [Scarica MConcrete 1.12.0](../../releases/latest/download/MConcrete-1.12.0.zip)
+### [Scarica MConcrete 1.12.1](../../releases/latest/download/MConcrete-1.12.1.zip)
 
 È un solo file zip, per Windows. Estrai tutto in una cartella e apri `MConcrete.exe` con un doppio clic: non c'è niente da installare. Serve Edge o Chrome, già presenti in quasi tutti i computer.
 

@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { makeSection, changeShape, todo, unfinished, shapeErrors, describeShape, setKind, SHAPES } from '../src/app/model.js';
 import { TEMPLATES, EXAMPLES, emptySection, isEmptySection, nextName, newProject, serializeProject, parseProject } from '../src/app/project.js';
 import { CASES } from './casi.js';
-import { analyze } from '../src/app/analysis.js';
+import { analyze, analyzeService } from '../src/app/analysis.js';
 import { designSection } from '../src/app/design.js';
+import { noLoads, noStateText, verdictText, blankText } from '../src/app/explain.js';
 
 const ids = (s) => todo(s).map((q) => q.id), copy = (s) => JSON.parse(JSON.stringify(s));
 /** Sezione 30x50 con 4 fi 16 inferiori, scritta partendo da quella vuota. */
@@ -96,4 +97,25 @@ test('progetto dell\'armatura a partire dalle sole misure', async () => {
   s.cover = null; assert.match((await designSection(s)).message, /copriferro/); assert.match((await designSection(emptySection())).message, /misure/);
   const c = setKind(written(), 'deviata'); Object.assign(c.shape, { b: 400, h: 400 }); Object.assign(c.loads[0], { N: 800, Mx: 90, My: 60 }); c.bars.layers.forEach((l) => { l.n = null; l.phi = null; });
   const k = await designSection(c, { max: 1 }); assert.ok(k.solutions.length); assert.deepEqual(todo(k.solutions[0].s), []); assert.equal(k.solutions[0].s.bars.mode, 'perimeter');
+});
+
+test('senza sollecitazioni non c\'e\' esito, e con M = 0 lo sforzo normale non e\' oltre la resistenza se non lo e\' davvero', () => {
+  const s = written(); s.loads[0].Mx = 0; let R = analyze(copy(s));
+  assert.equal(R.todo.length, 0); assert.ok(noLoads(R)); assert.equal(verdictText(R), 'nessuna sollecitazione'); assert.deepEqual(noStateText(R.loads[0].flex), ['nessuna sollecitazione', null]);
+  s.loads[0].Mx = 100; R = analyze(copy(s)); assert.ok(!noLoads(R)); assert.match(verdictText(R), /^verificata|^non verificata/); assert.ok(R.loads[0].flex.state);
+  // pilastro con solo N: in compressione c'e' l'eccentricita' minima, quindi uno stato di rottura; in trazione nessun avviso finche' N sta nella resistenza
+  setKind(s, 'presso'); Object.assign(s.bars.layers[0], { n: 4, phi: 16 });
+  const only = (N) => { Object.assign(s.loads[0], { N, Mx: 0, My: 0 }); return analyze(copy(s)); };
+  R = only(500); assert.ok(R.ok); assert.ok(!noLoads(R)); assert.ok(R.loads[0].flex.state);
+  R = only(-100); assert.ok(R.ok); assert.ok(!noLoads(R)); assert.ok(!R.loads[0].flex.state); assert.deepEqual(noStateText(R.loads[0].flex), ['solo sforzo normale, M = 0', null]);
+  for (const N of [9000, -9000]) { R = only(N); assert.equal(R.ok, false); assert.equal(noStateText(R.loads[0].flex)[0], 'N oltre la resistenza'); assert.match(noStateText(R.loads[0].flex)[1], /supera da solo/); }
+});
+
+test('le combinazioni preparate ma lasciate vuote si dichiarano: valgono zero e sembrerebbero verificate', () => {
+  const s = written(), add = (type, name, Mx = 0) => s.loads.push({ name, type, N: 0, Mx, My: 0, Vy: 0, Vx: 0, T: 0 }), sle = () => analyzeService(copy(s));
+  assert.equal(blankText(analyze(copy(s))), '');
+  add('RARA', 'Rara 1'); add('FREQ', 'Freq. 1'); add('QP', 'Q.p. 1'); assert.equal(blankText(sle()), '', 'tutte vuote: c\'e\' gia\' «Nessuna sollecitazione»'); assert.ok(noLoads(sle()));
+  s.loads[1].Mx = 60; assert.equal(blankText(sle()), '«Freq. 1» e «Q.p. 1» sono ancora da scrivere: per ora contano come zero.');
+  s.loads[2].Mx = 50; assert.equal(blankText(sle()), '«Q.p. 1» è ancora da scrivere: per ora conta come zero.');
+  s.loads[3].Mx = 40; assert.equal(blankText(sle()), '');
 });

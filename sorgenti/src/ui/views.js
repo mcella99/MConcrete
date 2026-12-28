@@ -12,7 +12,7 @@ import { toFreeBars } from '../app/rebar.js';
 import { sectionContours, kindOf, makeSection, defaultShape, SHAPES } from '../app/model.js';
 import { buildModel } from '../app/analysis.js';
 import { BAR_DIAMETERS } from '../engine/materials.js';
-import { neutralAngle } from '../app/explain.js';
+import { neutralAngle, noStateText } from '../app/explain.js';
 import { LOCK, SOON, isShut, partOf } from '../app/scope.js';
 import { fmt, sig } from '../app/format.js';
 
@@ -46,6 +46,7 @@ const TABS = {
 /** Ogni parte ricorda la sua scheda. */
 const tabKey = () => (part() === 'sle' ? 'tabE' : 'tab');
 /** Scheda aperta: se quella salvata ora e' chiusa si torna al disegno. */
+export const openTab = (k) => setPrefs((p) => { p[tabKey()] = k; });
 export const tabNow = () => { const t = S.prefs[tabKey()]; return TABS[part()].some(([k, , off]) => k === t && !off) ? t : 'section'; };
 
 /**
@@ -132,7 +133,7 @@ function SectionView(s, R, C) {
   V.scene = q.scene;
   let note = null;
   if (q.el && q.E && !q.E.ok) note = q.E.reason || 'La sezione parzializzata non è in equilibrio con queste sollecitazioni.';
-  else if (!q.el && q.U && q.U.flex && !q.U.flex.state) note = q.U.flex.unstable ? "L'elemento è instabile: i momenti del secondo ordine crescono più della resistenza." : 'Lo sforzo normale supera da solo la resistenza della sezione.';
+  else if (!q.el && q.U && q.U.flex && !q.U.flex.state) note = noStateText(q.U.flex)[1];
   return [q.scene.node, note ? h('p', { class: 'stage-note' }, icon('warn'), note) : null];
 }
 

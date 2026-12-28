@@ -15,7 +15,7 @@ import { alongMoment } from '../engine/curvature.js';
 import { LIGHT } from './palette.js';
 import { V, sceneNode, selected, ultimateOf, axisOf } from './views.js';
 import { plain } from '../app/format.js';
-import { refText } from '../app/explain.js';
+import { refText, isBlank } from '../app/explain.js';
 import { barSummary } from '../app/rebar.js';
 import { NOTICE } from '../app/notice.js';
 import { NOT_CHECKED, partOf } from '../app/scope.js';
@@ -139,7 +139,7 @@ async function loadLoads(file) {
 export async function exportLoads(kind) {
   // ogni combinazione prende l'esito dalla sua parte, SLU o SLE
   const s = section(), all = ['slu', 'sle'].map((p) => ensure(s, p)).filter((R) => !notReady(R)), of = (l) => all.find((R) => R.part === partOf(l)), head = [...LOAD_COLS.map((k) => LOAD_HEAD[k]), 'Coefficiente', 'Esito'];
-  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length; return [l.name, LOAD_TYPES[l.type].label, l.N, l.Mx, l.My, l.Vy, l.Vx, l.T, has && Number.isFinite(q.ratio) ? { v: q.ratio, s: q.ok ? 'ok' : 'bad' } : '', has ? (q.ok ? 'verificata' : 'non verificata') : '']; });
+  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length && !isBlank(l); return [l.name, LOAD_TYPES[l.type].label, l.N, l.Mx, l.My, l.Vy, l.Vx, l.T, has && Number.isFinite(q.ratio) ? { v: q.ratio, s: q.ok ? 'ok' : 'bad' } : '', has ? (q.ok ? 'verificata' : 'non verificata') : '']; });
   if (kind === 'csv') { const c = (v) => { const t = typeof v === 'object' ? plain(v.v, 4) : typeof v === 'number' ? plain(v, 4) : String(v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }; download('\ufeff' + [head, ...rows].map((r) => r.map(c).join(';')).join('\r\n'), safe(s.name) + ' - sollecitazioni.csv', 'text/csv;charset=utf-8'); return; }
   const chk = all.length ? [['Verifica', 'Riferimento', 'Combinazione', 'Valore', 'Limite', 'Unità', 'Coefficiente', 'Esito'], ...all.flatMap((R) => R.all.map((q) => [q.label.replace(/[_^{}]/g, ''), q.ref ? refText(q.ref) : '', q.load != null ? loadName(R.loads[q.load].load, q.load) : '', num(q.value), num(q.limit), q.unit, num(q.ratio), { v: q.ok ? 'sì' : q.advisory ? 'indicativa' : q.group === 'detail' ? 'limite non rispettato' : 'NO', s: q.ok ? 'ok' : q.advisory || q.group === 'detail' ? 'warn' : 'bad' }]))] : null;
   const E = all.find((R) => R.part === 'sle'), cur = E && E.loads.some((l) => l.curv && l.curv.every((q) => q.ok)) ? curvSheet(E) : null, not = all.map((R) => NOT_CHECKED[R.part]).filter(Boolean);

@@ -6,7 +6,7 @@ import { btn, check, icon, cx } from './controls.js';
 import { drawing } from './files.js';
 import { dataMK, loadName, momentsOf } from './charts.js';
 import { crackRows, curvRows, mkNotes, mkRows } from './results.js';
-import { explain, drawingRules, refText, valueText, unmetText } from '../app/explain.js';
+import { explain, drawingRules, refText, valueText, unmetText, noLoads, blankText } from '../app/explain.js';
 import { LOAD_TYPES, describeShape, SHAPES } from '../app/model.js';
 import { barSummary } from '../app/rebar.js';
 import { fmt, plain, sig } from '../app/format.js';
@@ -130,7 +130,7 @@ export function Report() {
     h('div', { class: 'paper' }, h('header', { class: 'cover' }, h('h1', null, info.title || 'Verifica di sezioni in cemento armato'), h('p', null, [info.client && `Committente: ${info.client}`, info.author && `Progettista: ${info.author}`, day].filter(Boolean).join(' · ')), info.notes ? h('p', { class: 'nt' }, info.notes) : null, h('p', { class: 'avv' }, NOTICE_SHORT)),
       ready.map(([s, all, late], i) => {
         const U = all.find((R) => R.part === 'slu'), E = all.find((R) => R.part === 'sle'), R = all[0], unmet = U ? U.unmet : [], nameOf = (k) => APP.find(([q]) => q === k)[1];
-        return h('article', { class: i ? 'brk' : '', key: s.id }, h('h1', { class: 'tit' }, s.name, R.onlyBars ? null : all.map((q) => h('span', { key: q.part, class: cx('vd', !q.ok && 'no') }, `${q.part.toUpperCase()} ${q.ok ? `verificata, coefficiente ${fmt(q.ratio, 2)}` : 'non verificata'}`))), s.notes ? h('p', { class: 'nt' }, s.notes) : null,
+        return h('article', { class: i ? 'brk' : '', key: s.id }, h('h1', { class: 'tit' }, s.name, R.onlyBars ? null : all.map((q) => h('span', { key: q.part, class: cx('vd', !q.ok && 'no') }, `${q.part.toUpperCase()} ${noLoads(q) ? 'senza sollecitazioni' : q.ok ? `verificata, coefficiente ${fmt(q.ratio, 2)}` : 'non verificata'}`))), s.notes ? h('p', { class: 'nt' }, s.notes) : null, all.map((q) => (blankText(q) ? h('p', { class: 'nt', key: 'blank' + q.part }, `${q.part.toUpperCase()}. ${blankText(q)}`) : null)),
           R.onlyBars ? null : all.map((q) => (NOT_CHECKED[q.part] ? h('p', { class: 'nt', key: 'soon' + q.part }, `${nameOf(q.part)}. ${NOT_CHECKED[q.part]}`) : null)), late.length ? h('p', { class: 'nt', key: 'late' }, `Non compresa perché mancano dati o sollecitazioni: ${late.map(nameOf).join(', ')}.`) : null,
           unmet.length ? h('p', { class: 'lm', key: 'lim' }, unmetText(unmet.length), ': ', unmet.map((q, j) => [j ? '; ' : '', rich(q.label), ' ', rich(valueText(q)), ` (${refText(q.ref)})`]), '. L’esito riguarda la resistenza, calcolata con la sezione così com’è.') : null,
           o.data ? dataPart(s, R) : null, o.loads ? loadsPart(s, all) : null, U && o.charts && !U.onlyBars ? chartsPart(s, U) : null, R.onlyBars ? barsPart(R) : null, U && o.checks && U.groups.length ? checksPart(s, U, o.detail) : null, U && o.curv ? curvPart(s, U) : null, U && o.detail && !U.onlyBars ? detailPart(s, U) : null,

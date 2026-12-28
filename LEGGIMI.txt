@@ -1,4 +1,4 @@
-﻿MConcrete 1.12.0
+﻿MConcrete 1.12.1
 Verifica e progetto delle armature di sezioni in cemento armato secondo le NTC 2018
 Progetto indipendente, con codice e metodo di calcolo propri
 
@@ -236,6 +236,21 @@ CONVENZIONI
   N positivo di compressione.
   Mx positivo comprime il lembo superiore, My positivo il lembo destro.
   Forze in kN, momenti in kNm, tensioni in MPa, lunghezze in cm o in mm.
+
+
+NOVITÀ DELLA 1.12.1
+
+  - La tabella delle sollecitazioni si riconosce subito: finché è vuota ha il titolo «Scrivi qui le
+    sollecitazioni» e le caselle da riempire sono arancioni. Prima risaltavano quelle bloccate.
+  - Con la sezione completa ma senza carichi c'è il pulsante «Scrivi le sollecitazioni», che porta
+    alla prima casella.
+  - Se una combinazione resta vuota mentre le altre sono scritte, il programma lo dice: conta come
+    zero e prima sembrava verificata.
+  - Corretto un avviso sbagliato: senza sollecitazioni, o con sola trazione, sul disegno compariva
+    «Lo sforzo normale supera da solo la resistenza» anche quando non era vero.
+  - Senza sollecitazioni non compare più la spunta verde accanto al nome della sezione.
+  - Con la finestra stretta i pulsanti della tabella non finiscono più sopra i risultati.
+  - I calcoli non sono cambiati.
 
 
 NOVITÀ DELLA 1.12.0

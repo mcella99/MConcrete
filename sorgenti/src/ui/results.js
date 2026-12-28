@@ -4,13 +4,13 @@ import { h, rich } from './vdom.js';
 import { S, section, result, update, setPrefs } from './store.js';
 import { btn, icon, lenUnit, unitOf, toast, cx } from './controls.js';
 import { selected, isElastic, elasticOf, ultimateOf, axisOf, tabNow } from './views.js';
-import { showLoad } from './loads.js';
+import { showLoad, startLoads } from './loads.js';
 import { goTo } from './panels.js';
 import { leftItems } from './files.js';
 import { usedLoads } from '../app/model.js';
 import { isEmptySection } from '../app/project.js';
 import { openDesign, openNotice } from './dialogs.js';
-import { explain, neutralAngle, refText, valueText, unmetText } from '../app/explain.js';
+import { explain, neutralAngle, refText, valueText, unmetText, noLoads, noStateText, blankText } from '../app/explain.js';
 import { failureText, redistribution } from '../app/analysis.js';
 import { dataMK, loadName, momentsOf } from './charts.js';
 import { NOT_CHECKED, partOf } from '../app/scope.js';
@@ -78,7 +78,7 @@ export function stateRows(s, R, L, elastic, u = unitOf(), un = lenUnit()) {
     return rows;
   }
   const U = ultimateOf(R, L), f = U && U.flex, st = f && f.state;
-  if (!st) return [['Stato ultimo', f && f.unstable ? 'elemento instabile' : 'N oltre la resistenza']];
+  if (!st) return [['Stato ultimo', f ? noStateText(f)[0] : '–']];
   const a = f.act, dN = a ? a.N / 1e3 - L.load.N : 0, dMx = a ? a.Mx / 1e6 - L.load.Mx : 0, dMy = a ? a.My / 1e6 - L.load.My : 0, moved = Math.abs(dMx) > 0.05 || Math.abs(dMy) > 0.05;
   const cause = moved ? (a.note === '2° ordine' ? 'con 2° ordine' : a.note === 'e min' ? 'con ecc. minima' : 'traslato') : '';
   const biax = Math.abs(st.nx) > 0.009, dlt = s.member.type !== 'pilastro' && st.xd != null ? redistribution(st.xd, U.mat.concrete) : null;
@@ -192,7 +192,7 @@ function Guide(s, R) {
   const left = new Map(R.todo.map((q) => [q.id, q.text])), first = R.todo[0], loads = usedLoads(s).some((l) => partOf(l) === R.part && ['N', 'Mx', 'My'].some((k) => l[k]));
   const steps = [left.has('only') && ['only', 'Solo barre'], left.has('tendons') && ['tendons', 'Precompressione'], left.has('mat') && ['mat', 'Materiali'], ['shape', 'Misure della sezione'], ['bars', 'Armature'], ['cover', 'Copriferro'], left.has('stirrups') && ['stirrups', 'Staffe'], ['loads', R.part === 'sle' ? 'Sollecitazioni di esercizio' : 'Sollecitazioni']].filter(Boolean), ready = !left.has('shape') && !left.has('cover');
   return h('aside', { class: 'right', 'aria-label': 'Risultati' }, h('div', { class: 'verdict wait' }, h('div', { class: 'vt' }, icon('edit', 20), h('b', null, 'Da completare')), h('p', null, first.text),
-    h('ol', { class: 'steps' }, steps.map(([id, t]) => { const ok = id === 'loads' ? loads && !left.has(id) : !left.has(id); return h('li', { key: id, class: cx(ok && 'done', id === first.id && 'now') }, h('button', { type: 'button', 'aria-current': id === first.id ? 'step' : null, onclick: () => goTo(id) }, h('span', { class: 'st' }, ok ? icon('check', 12) : null), h('span', null, t))); })),
+    h('ol', { class: 'steps' }, steps.map(([id, t]) => { const ok = id === 'loads' ? loads && !left.has(id) : !left.has(id); return h('li', { key: id, class: cx(ok && 'done', id === first.id && 'now') }, h('button', { type: 'button', 'aria-current': id === first.id ? 'step' : null, onclick: () => goTo(id) }, h('span', { class: 'st' }, ok ? icon('check', 12) : null), h('span', null, t, id === 'loads' && !ok ? h('small', null, 'nella tabella in basso') : null))); })),
     !left.has('bars') || left.has('shape') ? null : R.part === 'sle' ? h('p', { class: 'hint' }, 'Le armature può cercarle il programma nella parte «Sezione SLU», con «Progetta armatura».') : ready && loads ? h('div', { class: 'cta' }, btn('Progetta armatura', () => openDesign(), { primary: true, title: 'Cerca le armature che soddisfano tutte le combinazioni' })) : h('p', { class: 'hint' }, `Le armature può cercarle il programma: scrivi ${[left.has('cover') && 'il copriferro', !loads && 'le sollecitazioni'].filter(Boolean).join(' e ')}, poi «Progetta armatura».`)), Resume(s));
 }
 
@@ -200,7 +200,7 @@ export function Results() {
   const s = section(), R = result();
   if (R && R.todo && R.todo.length) return Guide(s, R);
   if (!R || R.errors.length) return h('aside', { class: 'right', 'aria-label': 'Risultati' }, h('div', { class: 'verdict wait' }, h('div', { class: 'vt' }, icon('warn', 20), h('b', null, 'Dati da completare')), h('p', null, R && R.errors[0] ? R.errors[0] : '')));
-  const L = selected(), el = isElastic(R), sle = R.part === 'sle', not = NOT_CHECKED[R.part], g = R.governing, empty = R.loads.every((l) => !l.items.length || ['N', 'Mx', 'My', 'Vy', 'Vx', 'T'].every((k) => !l.load[k]));
+  const L = selected(), el = isElastic(R), sle = R.part === 'sle', not = NOT_CHECKED[R.part], g = R.governing, empty = noLoads(R), blank = blankText(R);
   const res = R.all ? R.all.filter((q) => !q.advisory && q.group !== 'detail' && q.group !== 'duct').reduce((b, q) => (!b || q.ratio > b.ratio ? q : b), null) : null;
   const why = !R.ok && res && res.ok ? R.failed[0] : res || g;
   return h('aside', { class: cx('right', S.stale && 'stale'), 'aria-label': 'Risultati' },
@@ -208,9 +208,10 @@ export function Results() {
       : h('div', { class: cx('verdict', empty ? 'wait' : R.ok ? 'ok' : 'bad'), role: 'status' },
         h('div', { class: 'vt' }, icon(empty ? 'info' : R.ok ? 'check' : 'close', 20), h('b', null, empty ? 'Nessuna sollecitazione' : R.ok ? 'Verificata' : 'Non verificata'), empty ? null : h('span', { class: 'big', title: 'Coefficiente di sfruttamento: la domanda divisa per la capacità' }, ratioText(R.ratio))),
         h('p', null, empty ? rich({ retta: `Scrivi M_{${R.kind.axis}} nella tabella in basso: nella flessione retta N = 0.`, presso: `Scrivi N e M_{${R.kind.axis}} nella tabella in basso.`, deviata: 'Scrivi N, M_{x} e M_{y} nella tabella in basso.' }[R.kind.id]) : why ? [R.ok ? 'Governa: ' : R.failed.length > 1 ? `${R.failed.length} verifiche non soddisfatte. La prima: ` : 'Non soddisfatta: ', rich(why.label), why.load != null && R.loads.length > 1 ? [', ', h('button', { type: 'button', class: 'link', onclick: () => showLoad(why.load) }, loadName(R.loads[why.load].load, why.load))] : '.'] : ''),
-        sle ? null : h('div', { class: 'cta' }, btn('Progetta armatura', () => openDesign(), { primary: true, title: 'Cerca le armature che soddisfano tutte le combinazioni' }))),
+        empty ? h('div', { class: 'cta', key: 'go' }, btn('Scrivi le sollecitazioni', () => startLoads(), { primary: true, icon: 'edit', title: 'Porta alla prima casella da scrivere, nella tabella in basso' })) : null,
+        sle ? null : h('div', { class: 'cta', key: 'des' }, btn('Progetta armatura', () => openDesign(), { primary: !empty, title: 'Cerca le armature che soddisfano tutte le combinazioni' }))),
     Limits(R),
-    R.warnings && R.warnings.length ? h('ul', { class: 'warns' }, R.warnings.map((w) => h('li', null, icon('warn', 14), h('span', null, rich(w))))) : null,
+    blank || (R.warnings && R.warnings.length) ? h('ul', { class: 'warns' }, [blank, ...(R.warnings || [])].filter(Boolean).map((w) => h('li', null, icon('warn', 14), h('span', null, rich(w))))) : null,
     R.groups.length ? Groups(s, R, empty ? R.groups.filter((q) => q.id === 'detail') : R.groups) : null,
     R.onlyBars || !not ? null : h('p', { class: 'soons', key: 'soon' }, icon('lock', 14), h('span', null, not)),
     sle && L && !empty ? [Cracks(s, R, L), Curvature(s, R, L)] : null,

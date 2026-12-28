@@ -15,7 +15,7 @@ import { UpdateCard, checkUpdates } from './updates.js';
 import { Report, openReport, closeReport, printReport } from './report.js';
 import { openFile, openMenu, givenFile, saveFile, newFile, exportDxf, exportLoads, watchDrop } from './files.js';
 import { TEMPLATES, EXAMPLES, emptySection, nextName, isEmptySection } from '../app/project.js';
-import { verdictText } from '../app/explain.js';
+import { verdictText, noLoads } from '../app/explain.js';
 
 let naming = null, nameWas = '';
 const startNaming = (s) => { naming = s.id; nameWas = s.name; redraw(); };
@@ -34,7 +34,7 @@ const newMenu = (e) => menu(e.currentTarget, [{ sep: true, label: 'Nuovo progett
 const exMenu = (e) => menu(e.currentTarget, [{ sep: true, label: 'Aggiungi al progetto un esempio' }, ...EXAMPLES.map((t) => ({ label: t.label, hint: t.hint, on: () => addSection(t.make()) }))]);
 const expMenu = (e) => menu(e.currentTarget, [{ label: 'Relazione delle verifiche (stampa, PDF)', on: openReport }, { label: 'Disegno della sezione in DXF', on: exportDxf }, { label: 'Verifiche e combinazioni in Excel', on: () => exportLoads('xlsx') }, { label: 'Combinazioni in CSV', on: () => exportLoads('csv') }, { sep: true }, { label: 'Salva una copia del progetto…', on: () => saveFile(true) }]);
 
-const stateOf = (R) => (notReady(R) ? 'none' : !R.ok ? 'bad' : R.unmet && R.unmet.length ? 'warn' : 'ok');
+const stateOf = (R) => (notReady(R) || noLoads(R) ? 'none' : !R.ok ? 'bad' : R.unmet && R.unmet.length ? 'warn' : 'ok');
 const dot = (st) => h('span', { class: 'dot ' + st, 'aria-hidden': 'true' }, st === 'ok' ? icon('check', 10) : st === 'bad' ? icon('close', 10) : st === 'warn' ? '!' : null);
 
 /** Le tre parti del programma. La sezione e' la stessa in tutte: qui si sceglie che cosa si studia. */
