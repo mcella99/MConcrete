@@ -8,7 +8,7 @@ Verifica di sezioni in cemento armato secondo le NTC 2018 e la Circolare 7/2019:
 
 ## Scaricare il programma
 
-> **Windows o l'antivirus possono bloccare `MConcrete.exe`.** È un programma nuovo, gratuito e senza firma digitale, che è a pagamento: per questo non lo riconoscono ancora.
+> **Windows o l'antivirus possono bloccare `MConcrete.exe`.** È un programma nuovo e non lo riconoscono ancora.
 >
 > - **Se compare «PC protetto da Windows»:** premi «Ulteriori informazioni», poi «Esegui comunque».
 > - **Se l'antivirus lo ferma o chiede conferma:** scegli tu se consentirlo. Non serve disattivare l'antivirus.
