@@ -7,7 +7,7 @@ import { analyze, buildModel, serviceStages, serviceRatio } from '../src/app/ana
 import { parseProject, serializeProject, newProject, sectionFromSlu } from '../src/app/project.js';
 import { CASES } from './casi.js';
 import { Section } from '../src/engine/section.js';
-import { makeConcrete, makeSteel, barArea, creepCoefficient } from '../src/engine/materials.js';
+import { makeConcrete, makeSteel, barArea, creepCoefficient, creepByStrength } from '../src/engine/materials.js';
 import { circle, polygonProps, edgeDistance } from '../src/engine/geometry.js';
 import { anchorageLength, minimumCover } from '../src/engine/checks.js';
 
@@ -49,6 +49,13 @@ test('cerchio: area esatta e resistenza indipendente dal numero di lati', () => 
 
 test('viscosita\': tabelle 11.2.VI e 11.2.VII e interpolazione', () => {
   for (const [h0, t0, rh, v] of [[75, 3, 75, 3.5], [600, 60, 75, 1.6], [150, 7, 55, 3.3], [300, 30, 55, 2.3], [225, 30, 75, 2], [50, 1, 75, 3.5], [1000, 100, 55, 1.9]]) near(creepCoefficient(h0, t0, rh), v, 0.001, `h0 ${h0}, t0 ${t0}, ${rh}%`);
+});
+
+test('viscosita\' con la classe del calcestruzzo: conto a parte, continuita\' a 35 MPa, accordo con le tabelle a C25/30', () => {
+  // valori calcolati fuori dal programma, con la formula scritta nei due casi separati
+  for (const [fcm, h0, t0, rh, v] of [[33, 150, 30, 75, 2.0732], [53, 150, 30, 55, 1.67244], [35, 300, 7, 75, 2.47511], [98, 600, 60, 75, 0.6674], [20, 75, 3, 55, 5.7702], [41, 187.5, 30, 75, 1.70458], [58, 187.5, 30, 75, 1.25608]]) near(creepByStrength(fcm, h0, t0, rh).phi, v, 0.001, `fcm ${fcm}, h0 ${h0}, t0 ${t0}, ${rh}%`);
+  near(creepByStrength(35.0001, 300, 7, 75).phi, creepByStrength(35, 300, 7, 75).phi, 0.001, 'continua'); assert.equal(creepByStrength(28, 200).a1, 1);
+  for (const rh of [75, 55]) for (const t0 of [3, 7, 15, 30, 60]) for (const h0 of [75, 150, 300, 600]) near(creepByStrength(33, h0, t0, rh).phi, creepCoefficient(h0, t0, rh), 5, `tabella h0 ${h0}, t0 ${t0}, ${rh}%`);
 });
 
 test('esercizio a breve e a lungo termine: trave 30x50, calcolo a mano', () => {

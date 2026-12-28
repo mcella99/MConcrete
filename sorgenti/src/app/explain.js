@@ -6,6 +6,7 @@ import { anchorageLength, GAMMA_RD } from '../engine/checks.js';
 import { LOAD_TYPES } from './model.js';
 import { fmt } from './format.js';
 import { failureText, redistribution, dissipative } from './analysis.js';
+import { CONCRETE_WEIGHT, crackedLength, deflectionTodo, endsName, peakOf } from './deflection.js';
 import { UNIT, sM, fF, fS, tF, tM, tS, shownIn } from './units.js';
 
 const cm = (v, d = 1) => `${fmt(v / 10, d)} cm`;
@@ -19,29 +20,43 @@ const mpa2 = (v) => `${fS(v, 2)} ${UNIT.s}`;
 const inMPa = () => (UNIT.id === 'kN' ? '' : ', con f_{yk} in MPa');
 const pitch = (v) => fmt(v / 10, v % 10 ? 1 : 0);
 
+/** Da dove viene il coefficiente di viscosita': i passaggi della formula, la tabella o il valore scritto nei dati. */
+export function creepText({ phi, h0, creep: c }) {
+  return `φ = φ_{RH}·β(f_{cm})·β(t_{0}) = ${fmt(c.hum, 3)}·${fmt(c.str, 3)}·${fmt(c.age, 3)} = ${fmt(phi, 2)}, con f_{cm} = ${fmt(c.fcm, 0)} MPa e h_{0} = ${fmt(h0, 0)} mm`;
+}
+export const phiSource = (lt, o) => (o.phiC != null ? 'valore assegnato' : lt.creep ? `con la classe del calcestruzzo, NTC 11.2.10.7: ${creepText(lt)}` : 'tabelle 11.2.VI e 11.2.VII delle NTC');
+
 /** Documento e punto a cui rimanda una verifica: le sigle che cominciano per C sono della Circolare. */
 export const refText = (ref) => (/^(Tab\. |\[)?C\d/.test(ref) ? `Circolare 7/2019, ${ref}` : `NTC 2018, ${/^\d/.test(ref) ? 'par. ' : ''}${ref}`);
 
-const digits = (q) => (q.unit === 'mm' && q.id === 'w' ? 3 : ['cm²', 'MPa', '%'].includes(q.unit) ? (Math.abs(q.limit) >= 100 ? 0 : 2) : q.unit === 'mm' ? 0 : q.unit === 'mm²/m' ? 0 : q.unit === 'kN' || q.unit === 'kNm' ? 1 : Math.abs(q.limit) >= 20 ? 1 : 3);
+const digits = (q) => (q.unit === 'mm' && q.id === 'w' ? 3 : q.unit === 'mm' && q.group === 'defl' ? 1 : ['cm²', 'MPa', '%'].includes(q.unit) ? (Math.abs(q.limit) >= 100 ? 0 : 2) : q.unit === 'mm' ? 0 : q.unit === 'mm²/m' ? 0 : q.unit === 'kN' || q.unit === 'kNm' ? 1 : Math.abs(q.limit) >= 20 ? 1 : 3);
 /** Valore e limite come testo, es. "164 ≤ 187 kN"; con fine i millimetri hanno un decimale quando serve. */
 export function valueText(q) {
   if (q.shown) { const [k, a, b] = q.shown; return k === 'N' ? `N ${fF(a, 0)} / ${fF(b, 0)} ${UNIT.f}` : `M ${sM(a)} / ${sM(b)} ${UNIT.m}`; }
   const w = shownIn(q.unit), d = Math.max(0, digits(q) - w.less), t = (v) => (Number.isFinite(v) ? fmt(v / w.k, q.fine && Math.abs(v - Math.round(v)) >= 0.05 ? 1 : d) : '∞');
-  if (q.id === 's-max' && !Number.isFinite(q.value)) return `servono ogni ${t(q.limit)} mm`;
+  if (q.id.startsWith('s-max') && !Number.isFinite(q.value)) return `servono ogni ${t(q.limit)} mm`;
   return `${t(q.value)} ${q.op === '>=' ? (q.ok ? '≥' : '<') : q.ok ? '≤' : '>'} ${t(q.limit)}${w.u ? ' ' + (w.u === q.unit ? w.u.replace('²', '^{2}') : w.u) : ''}`;
 }
 export const unmetText = (n) => (n === 1 ? '1 limite normativo non rispettato' : `${n} limiti normativi non rispettati`);
 export const isBlank = (l) => ['N', 'Mx', 'My', 'Vy', 'Vx', 'T'].every((k) => !l[k]);
+/** Tabella ancora senza sollecitazioni di questa parte. */
+export const blankLoads = (R) => !R.onlyBars && R.loads.every((l) => !l.items.length || isBlank(l.load));
+/** Parte SLE con la sola freccia, che ha i suoi carichi: l'esito c'e', ma non riguarda tensioni e fessure. */
+export const onlySag = (R) => blankLoads(R) && (R.checks || []).some((q) => q.group === 'defl');
 /** Parte senza sollecitazioni scritte: non c'e' niente da verificare, quindi nessun esito. */
-export const noLoads = (R) => !R.onlyBars && R.loads.every((l) => !l.items.length || isBlank(l.load));
+export const noLoads = (R) => blankLoads(R) && !onlySag(R);
+/** Parte Elementi con le sollecitazioni ma senza tagli: le staffe non sono verificate, quindi nessun esito. */
+export const noShear = (R) => R.part === 'ele' && !!R.element && R.element.noShear;
 /** Righe preparate ma lasciate vuote quando altre sono scritte: valgono zero e risulterebbero verificate, quindi va detto. */
 export function blankText(R) {
-  const q = R.onlyBars || noLoads(R) ? [] : R.loads.filter((l) => l.items.length && isBlank(l.load)).map((l) => `«${l.load.name || LOAD_TYPES[l.load.type].label}»`);
+  const q = R.onlyBars || blankLoads(R) ? [] : R.loads.filter((l) => l.items.length && isBlank(l.load)).map((l) => `«${l.load.name || LOAD_TYPES[l.load.type].label}»`);
   if (!q.length) return '';
   return q.length === 1 ? `${q[0]} è ancora da scrivere: per ora conta come zero.` : `${q.length > 4 ? `${q.length} combinazioni` : `${q.slice(0, -1).join(', ')} e ${q[q.length - 1]}`} sono ancora da scrivere: per ora contano come zero.`;
 }
+/** Tratti della parte Elementi dove il solo calcestruzzo non basta e le staffe non ci sono ancora; fuori quelli che nessuna staffa salva. */
+export const lackTies = (R) => (R.part === 'ele' && R.element ? R.element.runs.filter((r) => r.missing && !r.stuck) : []);
 /** Esito in una riga: prima la resistenza, poi i limiti normativi, che non la cambiano. */
-export const verdictText = (R) => (noLoads(R) ? 'nessuna sollecitazione' : `${R.ok ? 'verificata' : 'non verificata'}, coefficiente ${fmt(R.ratio, 2)}${R.unmet && R.unmet.length ? '; ' + unmetText(R.unmet.length) : ''}`);
+export const verdictText = (R) => (noLoads(R) ? 'nessuna sollecitazione' : noShear(R) ? 'manca il taglio' : `${onlySag(R) ? 'sola freccia, ' : ''}${R.ok ? 'verificata' : lackTies(R).length ? 'non verificata, servono le staffe' : 'non verificata'}, coefficiente ${fmt(R.ratio, 2)}${R.unmet && R.unmet.length ? '; ' + unmetText(R.unmet.length) : ''}`);
 
 /** Angolo dell'asse neutro rispetto all'orizzontale, in gradi fra -90 e 90. */
 export function neutralAngle(st) {
@@ -69,7 +84,7 @@ function flexLines(q, s, R) {
   if (a.note === '2° ordine') out.push('Il momento comprende gli effetti del secondo ordine.');
   if (a.note === 'e min') out.push(`Eccentricità minima: max(h_{libera}/200; 20 mm) (par. 4.1.2.3.4.2).`);
   if (L.torsion) out.push(`N ridotto di ${kN(L.torsion.Al * L.mat.steel.fyd)} per l'armatura longitudinale impegnata dalla torsione.`);
-  if (s.opts.shift) out.push('Momento aumentato di V·a_{1}, con a_{1} = 0,9·d·cot θ/2 [4.1.30].');
+  if (s.opts.shift) out.push('Momento aumentato di V·a_{1}, con a_{1} = 0,9·d·cot θ/2 [4.1.30]; senza staffe a_{1} = 0,9·d.');
   if (f.unstable) { out.push("L'elemento è instabile: il momento del secondo ordine cresce più della resistenza."); return out; }
   if (f.outOfAxial) { out.push(OVER); return out; }
   const st = f.state;
@@ -94,20 +109,30 @@ function flexLines(q, s, R) {
 
 /** Resistenza a taglio con i numeri: vale per combinazioni e per gerarchia. */
 export function shearLines(h, s, mat) {
-  const out = [], c = mat.concrete, st = s.stirrups;
+  const out = [], c = mat.concrete, phi = h.phi ?? s.stirrups.phi;
   if (h.plain) {
     out.push(`d = ${cm(h.d)}, b_{w} = ${cm(h.bw)}, k = 1 + (200/d)^{1/2} = ${fmt(h.k, 2)}, ρ_{l} = ${fmt(h.rho * 100, 2)}%`);
     if (h.tension) out.push('Sezione tesa: senza staffe la resistenza a taglio è nulla.');
-    else out.push(`V_{Rd} = [0,18·k·(100·ρ_{l}·f_{ck})^{1/3}/γ_{c} + 0,15·σ_{cp}]·b_{w}·d = ${kN(h.VRd)}, con minimo v_{min} = 0,035·k^{3/2}·f_{ck}^{1/2} = ${mpa(h.vmin)}${UNIT.id === 'kN' ? '' : ' (formule con f_{ck} e σ_{cp} in MPa)'}`);
+    else out.push(`V_{Rd,cls} = [0,18·k·(100·ρ_{l}·f_{ck})^{1/3}/γ_{c} + 0,15·σ_{cp}]·b_{w}·d = ${kN(h.VRd)}, con minimo v_{min} = 0,035·k^{3/2}·f_{ck}^{1/2} = ${mpa(h.vmin)}${UNIT.id === 'kN' ? '' : ' (formule con f_{ck} e σ_{cp} in MPa)'}`);
     return out;
   }
   if (h.G.round) out.push(`Sezione circolare equivalente (Clarke e Birjandi): b_{w} = ${cm(h.bw)}, d = ${cm(h.d)}, efficienza delle staffe 0,85`);
   else out.push(`d = ${cm(h.d)}, b_{w} = ${cm(h.bw)}`);
-  out.push(`A_{sw}/s = ${h.legs} bracci φ${st.phi}/${pitch(h.s)} = ${fmt(h.aw * 10, 2)} cm^{2}/m, cot θ = ${fmt(h.cot, 2)}, α_{c} = ${fmt(h.ac, 2)}`);
+  out.push(`A_{sw}/s = ${h.legs} bracci φ${phi}/${pitch(h.s)} = ${fmt(h.aw * 10, 2)} cm^{2}/m, cot θ = ${fmt(h.cot, 2)}, α_{c} = ${fmt(h.ac, 2)}`);
   out.push(`V_{Rsd} = 0,9·d·(A_{sw}/s)·f_{yd}·cot θ = ${kN(h.VRsd)} [4.1.27]`);
-  out.push(`V_{Rcd} = 0,9·d·b_{w}·α_{c}·0,5·f_{cd}·cot θ/(1 + cot^{2}θ) = ${kN(h.VRcd)} [4.1.28]`, `V_{Rd} = min(V_{Rsd}; V_{Rcd}) = ${kN(h.VRd)}, f_{cd} = ${mpa(c.fcd)}`);
+  out.push(`V_{Rcd} = 0,9·d·b_{w}·α_{c}·0,5·f_{cd}·cot θ/(1 + cot^{2}θ) = ${kN(h.VRcd)} [4.1.28]`, `V_{Rd} = min(V_{Rsd}; V_{Rcd}) = ${kN(Math.min(h.VRsd, h.VRcd))}, f_{cd} = ${mpa(c.fcd)}`);
+  if (h.weak) out.push(`Queste staffe portano meno del solo calcestruzzo, che resta: V_{Rd} = min(V_{Rcd}; V_{Rd,cls}) = ${kN(h.VRd)}`);
   if (h.c45 || (h.other && h.other.c45)) out.push('Trave in CD"A": nelle zone dissipative cot θ = 1 (par. 7.4.4.1.1).');
-  if (h.other && Math.abs(h.other.VRd - h.VRd) > 1e-6 * h.VRd) out.push(`Decide il tratto ${h.zone ? 'in' : 'fuori dalla'} zona dissipativa. ${h.zone ? 'Fuori' : 'In'} zona, con φ${st.phi}/${pitch(h.other.s)} e cot θ = ${fmt(h.other.cot, 2)}: V_{Rd} = ${kN(h.other.VRd)}`);
+  if (h.other && Math.abs(h.other.VRd - h.VRd) > 1e-6 * h.VRd) out.push(`Decide il tratto ${h.zone ? 'in' : 'fuori dalla'} zona dissipativa. ${h.zone ? 'Fuori' : 'In'} zona, con φ${phi}/${pitch(h.other.s)} e cot θ = ${fmt(h.other.cot, 2)}: V_{Rd} = ${kN(h.other.VRd)}`);
+  return out;
+}
+
+/** Taglio in due passi: prima il solo calcestruzzo, che dice se le staffe servono; poi, se ci sono, il traliccio. */
+function shearStory(h, s, mat) {
+  const V = Math.abs(h.V), a1 = `a_{1} = ${h.plain ? '0,9·d' : '0,9·d·cot θ/2'} = ${cm(h.plain ? 0.9 * h.d : 0.45 * h.d * h.cot)}`, out = [`V_{Ed} = ${kN(V)}`, 'Passo 1, solo calcestruzzo [4.1.23].', ...shearLines({ ...h, ...h.bare, plain: true }, s, mat)];
+  out.push(h.needs ? `V_{Ed} > V_{Rd,cls} = ${kN(h.bare.VRd)}: servono le staffe.` : 'V_{Ed} ≤ V_{Rd,cls}: per la resistenza le staffe non servono. Quelle minime delle NTC sono fra i limiti normativi.');
+  if (!h.plain) out.push('Passo 2, con le staffe.', ...shearLines(h, s, mat));
+  if (!(h.plain && h.needs)) out.push(`Le barre longitudinali portano anche lo sforzo dovuto al taglio${h.plain ? ', con fessure a 45° (par. 4.1.2.3.5.1)' : ''}: ${s.opts.shift ? 'il momento è già traslato' : 'il diagramma dei momenti va traslato'} di ${a1}${h.plain ? '' : ' [4.1.30]'}.`);
   return out;
 }
 
@@ -187,7 +212,7 @@ function ductilityLines(q, s, R) {
 }
 
 function detailLines(q, s, R) {
-  const mem = s.member, A = mem.cd === 'A', col = mem.type === 'pilastro', id = q.id.replace(/-x?(-?1)?$/, '');
+  const mem = s.member, A = mem.cd === 'A', col = mem.type === 'pilastro', id = q.id.replace(/~.*$/, '').replace(/-x?(-?1)?$/, '');
   switch (id) {
     case 'cls-min': return ['Con comportamento dissipativo: classe non inferiore a C20/25'];
     case 'steel-c': return ['Con comportamento dissipativo l’armatura è in B450C. Il B450A resta per reti, tralicci e, in casi particolari, per le staffe.'];
@@ -199,8 +224,11 @@ function detailLines(q, s, R) {
     case 'as-min': return col ? ['A_{s} ≥ max(0,10·N_{Ed}/f_{yd}; 0,003·A_{c})']
       : [`A_{s,min} = max(0,26·f_{ctm}/f_{yk}; 0,0013)·b_{t}·d = ${fmt(q.mn.k * 100, 3)}%·${cm(q.mn.bt)}·${cm(q.mn.d)}`];
     case 'as-max': return [col ? 'Fuori dalle sovrapposizioni: A_{s} ≤ 0,04·A_{c}' : 'Fuori dalle sovrapposizioni: A_{s} ≤ 0,04·A_{c}, per l’armatura tesa e per quella compressa prese da sole'];
-    case 'ast': return ['A_{st} ≥ 1,5·b_{w} mm^{2}/m, con b_{w} in mm'];
-    case 's-max': return [col ? 's ≤ min(12·φ_{min}; 250 mm)' : 's ≤ min(0,8·d; 333 mm), cioè almeno tre staffe al metro'];
+    case 'ast': return [`A_{st} ≥ 1,5·b_{w} mm^{2}/m, con b_{w} in mm${q.G ? `: 1,5·${fmt(q.G.bw, 0)} = ${fmt(q.limit, 0)} mm^{2}/m` : ''}`];
+    case 's-max': return [col ? `s ≤ min(12·φ_{min}; 250 mm) = min(12·${fmt(R.phiL.min, 0)}; 250) = ${fmt(q.limit, 0)} mm` : `s ≤ min(0,8·d; 333 mm)${q.G ? ` = min(0,8·${fmt(q.G.d, 0)}; 333) = ${fmt(q.limit, 0)} mm` : ''}, cioè almeno tre staffe al metro`];
+    case 'as-end': return [q.end.h.plain ? `Senza staffe le barre inferiori portano all’appoggio uno sforzo pari al taglio: F = V_{Ed} = ${kN(q.end.F)} (par. 4.1.2.3.5.1).` : `Il traliccio lascia alle barre inferiori la trazione F = V_{Ed}·a_{1}/z = V_{Ed}·cot θ/2 = ${kN(Math.abs(q.end.h.V))}·${fmt(q.end.h.cot, 2)}/2 = ${kN(q.end.F)}, con lo stesso angolo della verifica a taglio.`, `A_{s} ≥ F/f_{yd} = ${cm2(q.end.F / q.end.fyd)}`,
+      'Vale se l’estremo è un appoggio di estremità: il programma non lo può sapere, quindi è un’indicazione. Le barre vanno ancorate oltre l’appoggio.'];
+    case 'half': return ['Almeno metà dell’armatura necessaria per il taglio deve essere fatta di staffe.', `Bracci chiusi: ${q.shut}·A_{φ}/s = ${fmt(q.have * 1000, 0)} mm^{2}/m. Necessaria per V_{Ed}: ${fmt(q.need * 1000, 0)} mm^{2}/m.`, 'Le NTC non dicono se un gancio vale come staffa: qui, per prudenza, non è contato. Con la «Doppia staffa» contano anche i bracci interni.'];
     case 's-comp': return ['Con barre compresse prese in conto nel calcolo: s ≤ 15·φ'];
     case 'phi-min': return ['Nei pilastri φ ≥ 12 mm'];
     case 'phi-st': return [!col ? 'Staffe di contenimento: φ_{st} ≥ 6 mm' : A ? 'φ_{st} ≥ max(6 mm; φ_{max}/4; 0,4·φ_{max}·(f_{yd,l}/f_{yd,st})^{1/2})' : 'φ_{st} ≥ max(6 mm; φ_{max}/4)'];
@@ -217,14 +245,36 @@ function detailLines(q, s, R) {
   }
 }
 
+/** Carico al metro, da kN/m. */
+export const perMetre = (v, d = 2) => `${fF(v, d)} ${UNIT.f}/m`;
+/** Che cosa scrivere per avere la freccia: [frase, pulsante]. */
+export const deflectionAsk = (s) => ({ len: ['Scrivi la lunghezza della trave nel riquadro «Freccia» a sinistra.', 'Scrivi la lunghezza'], load: ['Scrivi almeno un carico nel riquadro «Freccia» a sinistra.', 'Scrivi i carichi'] }[deflectionTodo(s)] || ['Per verificarla servono lunghezza, vincoli e carichi al metro della trave.', 'Verifica la freccia']);
+/** Freccia: dal carico ai momenti, alle curvature, alla deformata. */
+function deflectionLines(q, s, R) {
+  const D = R.defl, d = D.spec, P = D.p, metres = (v) => `${fmt(v / 1000, 2)} m`, mm = (v) => `${fmt(v, 1)} mm`, curv = (v) => `${fmt(v * 1e6, 2)}·10^{−3} 1/m`, sbalzo = D.ends === 'me';
+  const load = `${endsName(D.ends)}, L = ${metres(D.L)}. Carichi: ${[P.self ? `peso proprio ${fF(CONCRETE_WEIGHT, 0)} ${UNIT.f}/m^{3}·A = ${fF(P.self, 2)}` : '', `g_{1} = ${fF(P.g1, 2)}`, `g_{2} = ${fF(P.g2, 2)}`, `q = ${fF(P.q, 2)}`].filter(Boolean).join('; ')} ${UNIT.f}/m`;
+  if (D.failed) return [load, 'La sezione si fessura in un punto dove non ci sono barre tese: lì non resiste e la freccia non si può calcolare. Servono barre su quel lato.'];
+  if (q.id === 'fss') return [load, `Combinazione rara: p = ${perMetre(P.rare)}, momento massimo ${kNm(peakOf(D.rare).M)}`, `σ_{s} = ${mpa(q.value)} ${q.ok ? '≤' : '>'} 0,80·f_{yk} = ${mpa(q.limit)}`, 'La freccia è calcolata con materiali elastici. Se l’acciaio supera questo limite il calcolo non vale più e la freccia vera è maggiore.'];
+  if (q.id === 'f500') { const x = D.after.max.x, a = D.end.pts.reduce((b, p) => (Math.abs(p.x - x) < Math.abs(b.x - x) ? p : b)).v; return [load, `Prima dei tramezzi ci sono solo peso proprio e g_{1}: p = ${perMetre(P.before)}`, `Nel punto x = ${metres(x)}: freccia a lungo termine ${fmt(a, 2)} mm, meno quella già presente ${fmt(a - D.after.max.v, 2)} = ${fmt(Math.abs(D.after.max.v), 2)} mm`, `Limite: L/500 = ${fmt(D.span / 10, 0)} cm/500 = ${mm(D.limitW)}`, 'Dalla freccia già presente si toglie solo quella immediata: la viscosità maturata prima dei tramezzi non si sottrae, a favore di sicurezza.']; }
+  const w = peakOf(D.end), T = D.laws.long, Mf = (w.M >= 0 ? T.pos : T.neg).Mf, X = D.ends === 'ia' || D.ends === 'ii', rigid = (-P.qp * D.L * D.L) / (D.ends === 'ia' ? 8 : 12), len = crackedLength(D.end);
+  return [load, `Combinazione quasi permanente: p = ${[P.self ? 'g_{0}' : '', 'g_{1}', 'g_{2}', 'ψ_{2}·q'].filter(Boolean).join(' + ')} = ${perMetre(P.qp)}, con ψ_{2} = ${fmt(P.psi, 2)}`,
+    X ? `Momento all’incastro ${kNm(D.end.X)}: è quello con cui l’incastro non ruota, tenendo conto delle fessure e del ritiro. Con rigidezza costante sarebbe −p·L^{2}/${D.ends === 'ia' ? 8 : 12} = ${kNm(rigid)}.` : `Momento massimo: M = ${sbalzo ? '−p·L^{2}/2' : 'p·L^{2}/8'} = ${kNm(w.M)}`,
+    len > 0 ? `La sezione si fessura con M_{f} = ${kNm(Mf)} (trazione pari a f_{ctm}). Con la combinazione rara, p = ${perMetre(P.rare)}, è fessurata per ${metres(len)} su ${metres(D.L)}.` : 'La combinazione rara non fessura la trave in nessun punto.',
+    `Dove il momento è massimo${w.x > 0 ? `, x = ${metres(w.x)}` : ', all’incastro'}: χ_{1} = ${curv(w.k1)} (integra)${w.cracked ? `, χ_{2} = ${curv(w.k2)} (fessurata), ζ = 1 − c·β^{2} = ${fmt(w.zeta, 3)}, χ = ζ·χ_{2} + (1 − ζ)·χ_{1} = ${curv(w.k)} [C4.1.2]` : ''}`,
+    `A lungo termine: φ = ${fmt(D.long.phi, 2)}, ritiro ${mille(D.long.esh)}, c = 0,5. La stessa curvatura si calcola in tutti i punti; integrandola due volte lungo la trave si ha la deformata.`,
+    `Freccia: ${mm(q.value)} in x = ${metres(D.end.max.x)}. Appena applicato il carico: ${mm(Math.abs(D.now.max.v))}.`,
+    `Limite: L/250 = ${fmt(D.span / 10, 0)} cm/250 = ${mm(D.limit)}${sbalzo ? `, con L pari ${d.twice ? 'al doppio dello sbalzo' : 'allo sbalzo'}` : ''}`];
+}
+
 /** Righe di spiegazione di una voce di verifica. */
 export function explain(q, s, R) {
   let out = [];
   if (q.id === 'flex') out = flexLines(q, s, R);
   else if (q.id === 'nu') out = [`ν_{d} = N_{Ed}/(A_{c}·f_{cd}) = ${kN(R.loads[q.load].load.N * 1e3)}/(${cm2(R.props.A, 0)}·${mpa(R.mat.concrete.fcd)}) = ${fmt(q.value, 3)}`, 'Vale per tutte le combinazioni sismiche (Circolare 7/2019, C7.4.4).'];
-  else if (q.h) out = [`V_{Ed} = ${kN(Math.abs(q.h.V))}`, ...shearLines(q.h, s, R.loads[q.load].mat || R.mat)];
+  else if (q.h) out = shearStory(q.h, s, R.loads[q.load].mat || R.mat);
   else if (q.id.startsWith('tors')) out = torsionLines(q, s, R);
   else if (q.group === 'stress' || q.group === 'crack') out = serviceLines(q, s, R);
+  else if (q.group === 'defl') out = deflectionLines(q, s, R);
   else if (q.group === 'stab') out = stabilityLines(q, s, R);
   else if (q.group === 'capacity') out = capacityLines(q, s, R);
   else if (q.group === 'duct') out = ductilityLines(q, s, R);

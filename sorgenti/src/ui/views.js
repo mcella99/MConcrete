@@ -5,19 +5,23 @@ import { S, section, result, update, touch, setPrefs, redraw, act, part } from '
 import { btn, seg, check, icon, tip, menu, len, lenUnit, unitOf, select, cx } from './controls.js';
 import { sectionScene, sceneState } from './scene.js';
 import { chartNM, chartMM, chartMK, chartCurv, dataCurv, draw3D, dataMK, momentsAt, loadName } from './charts.js';
+import { elementScene, elementSide, shearDirs, tiesText, VIEW } from './beam.js';
+import { chartDefl, sagOf } from './deflview.js';
 import { LIGHT, DARK } from './palette.js';
+import { atRun, hasRuns, runNames } from '../app/runs.js';
 import { sectionProperties, clipContours } from '../engine/elastic.js';
 import { orientContours } from '../engine/geometry.js';
 import { toFreeBars } from '../app/rebar.js';
 import { sectionContours, kindOf, makeSection, defaultShape, SHAPES } from '../app/model.js';
 import { buildModel } from '../app/analysis.js';
 import { BAR_DIAMETERS } from '../engine/materials.js';
-import { neutralAngle, noStateText } from '../app/explain.js';
-import { LOCK, SOON, isShut, partOf } from '../app/scope.js';
+import { deflectionAsk, neutralAngle, noStateText } from '../app/explain.js';
+import { canDeflect, deflectionRows, endsName } from '../app/deflection.js';
+import { LOCK, SOON, isShut, loadsOf, partOf } from '../app/scope.js';
 import { fmt, sig } from '../app/format.js';
 import { UNIT, decF, tF, tS } from '../app/units.js';
 
-export const V = { w: 800, h: 420, hover: null, table: false, edit: false, tool: 'move', phi: 16, scene: null, drag: null, yaw: -0.6, pitch: 0.42, zoom: 1, vertex: null };
+export const V = { w: 800, h: 420, hover: null, table: false, edit: false, tool: 'move', phi: 16, scene: null, drag: null, yaw: -0.6, pitch: 0.42, zoom: 1, vertex: null, cam: null, over: null, run: null, dir: null };
 const kN = 1e3, kNm = 1e6;
 const mqDark = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : { matches: false };
 export const isDark = () => (S.prefs.theme === 'dark' || (S.prefs.theme === 'auto' && mqDark.matches));
@@ -25,7 +29,7 @@ export const colors = () => (isDark() ? DARK : LIGHT);
 if (mqDark.addEventListener) mqDark.addEventListener('change', () => redraw());
 
 /** Combinazione scelta; se non e' di questa parte, o e' di un tipo chiuso, vale la prima verificata qui. */
-export const selected = () => { const R = result(), s = section(), own = (l) => l && partOf(l.load) === R.part && !isShut(l.load), L = R && R.loads ? R.loads[Math.min(s.sel, R.loads.length - 1)] : null; return !R || !R.loads || own(L) || R.onlyBars ? L || null : R.loads.find(own) || null; };
+export const selected = () => { const R = result(), s = section(), own = (l) => l && partOf(l.load) === loadsOf(R.part) && !isShut(l.load), L = R && R.loads ? R.loads[Math.min(s.sel, R.loads.length - 1)] : null; return !R || !R.loads || own(L) || R.onlyBars ? L || null : R.loads.find(own) || null; };
 export const unitArg = () => ({ k: unitOf().k });
 
 /** Analisi elastica (metodo n) di una combinazione di esercizio. */
@@ -42,13 +46,16 @@ export const isElastic = (R) => !!(R.onlyBars || R.part === 'sle');
 
 const TABS = {
   slu: [['section', 'Sezione'], ['nm', 'Dominio N–M'], ['mm', 'Mx–My'], ['3d', '3D'], ['mk', 'Momento–curvatura'], ['props', 'Caratteristiche']],
-  sle: [['section', 'Tensioni e fessure'], ['curv', 'Curvatura'], ['props', 'Caratteristiche']],
+  sle: [['section', 'Tensioni e fessure'], ['curv', 'Curvatura'], ['defl', 'Freccia'], ['elem', 'Trave in 3D'], ['props', 'Caratteristiche']],
+  ele: [['elem', 'Elemento 3D'], ['side', 'Prospetto e taglio'], ['section', 'Sezione'], ['nm', 'Dominio N–M']],
 };
+/** Schede della parte aperta; nella parte SLE freccia e disegno in 3D riguardano solo le travi. */
+const tabs = () => { const s = section(), p = part(); return p === 'sle' && s && !canDeflect(s) ? TABS[p].filter(([k]) => k !== 'defl' && k !== 'elem') : TABS[p]; };
 /** Ogni parte ricorda la sua scheda. */
-const tabKey = () => (part() === 'sle' ? 'tabE' : 'tab');
+const tabKey = () => ({ sle: 'tabE', ele: 'tabL' }[part()] || 'tab');
 /** Scheda aperta: se quella salvata ora e' chiusa si torna al disegno. */
 export const openTab = (k) => setPrefs((p) => { p[tabKey()] = k; });
-export const tabNow = () => { const t = S.prefs[tabKey()]; return TABS[part()].some(([k, , off]) => k === t && !off) ? t : 'section'; };
+export const tabNow = () => { const t = S.prefs[tabKey()]; return tabs().some(([k, , off]) => k === t && !off) ? t : tabs()[0][0]; };
 
 /**
  * Asse dei grafici (which = 'axisNM' o 'axisK', momento-curvatura): nelle verifiche rette e' quello del momento, finche' non se ne sceglie
@@ -123,7 +130,11 @@ export function sceneNode(s, R, L, o) {
   return { scene: sectionScene(s, R, { unit: unitArg(), ...o, L: U, elastic: E }), U, E, el };
 }
 
-function SectionView(s, R, C) {
+/** Tratto di cui si vede la sezione; di partenza il primo. */
+const runNow = (R) => (R.part === 'ele' && R.element ? R.element.runs.find((r) => r.key === V.run) || R.element.runs[0] : null);
+function SectionView(s0, R0, C) {
+  // le barre sono le stesse in tutti i tratti: cambiano solo staffe e bracci
+  const run = runNow(R0), s = run ? atRun(s0, run) : s0, R = run ? { ...R0, reb: run.reb } : R0;
   const L = selected(), v = S.prefs.view, q0 = isElastic(R), st0 = v.stress && L ? sceneState(q0 ? L : ultimateOf(R, L), R, q0 ? elasticOf(R, L) : null) : null;
   const q = sceneNode(s, R, L, {
     w: V.w, h: V.h, C, show: v, edit: V.edit, picked: V.edit ? S.pickBar : null, id: 'main', svg: V.edit ? { ...stage, class: 'editing ' + V.tool, hook: (el) => { V.svg = el; } } : { hook: (el) => { V.svg = el; } },
@@ -136,6 +147,69 @@ function SectionView(s, R, C) {
   if (q.el && q.E && !q.E.ok) note = q.E.reason || 'La sezione parzializzata non è in equilibrio con queste sollecitazioni.';
   else if (!q.el && q.U && q.U.flex && !q.U.flex.state) note = noStateText(q.U.flex)[1];
   return [q.scene.node, note ? h('p', { class: 'stage-note' }, icon('warn'), note) : null];
+}
+
+// ---------------------------------------------------------------- elemento
+
+/** Punto di vista: riparte da capo quando cambia la sezione o il tipo di elemento. */
+function camera(s, R) {
+  const key = `${s.id}|${R.element.column}`;
+  if (!V.cam || V.cam.key !== key) V.cam = { key, ...VIEW[R.element.column ? 'pilastro' : 'trave'], zoom: 1, px: 0, py: 0, focus: null, moved: false };
+  return V.cam;
+}
+const resetView = () => { V.cam = null; redraw(); };
+const focusOn = (side) => { const c = V.cam; Object.assign(c, { focus: c.focus === side ? null : side, zoom: 1, px: 0, py: 0 }); redraw(); };
+/** Tratti corti per i pulsanti: [lato, nome]. */
+const sideNames = (s) => { const n = runNames(s); return [['a', n.a.replace(/^Estremo /, '')], ['c', n.c], ['b', n.b.replace(/^Estremo /, '')]].map(([k, t]) => [k, t[0].toUpperCase() + t.slice(1)]); };
+/** Nome di un tratto nella sua posizione: i due estremi uguali hanno lo stesso esito ma posti diversi. */
+const spanName = (s, g) => runNames(s)[g.side];
+
+function runTip(e, s, R, g) {
+  const r = g.run, rows = [[spanName(s, g), `${fmt((g.z1 - g.z0) / 1000, 2)} m`, 'h'], ['Staffe', tiesText(r) + (g.n ? `, ${g.n} in tutto` : '')]];
+  for (const d of ['y', 'x']) { const u = r.use[d]; if (u && (u.h.V !== 0 || (!r.act.length && d === shearDirs(R)[0]))) rows.push([`V_{Ed,${d}}`, u.h.V ? tF(Math.abs(u.h.V) / kN) : 'non scritto'], [`V_{Rd,${d}}`, tF(u.h.VRd / kN)]); }
+  if (r.act.length) rows.push(['Coefficiente', fmt(r.ratio, 2), r.ok ? '' : 'c']);
+  if (r.unmet.length) rows.push([r.unmet.length === 1 ? '1 limite non rispettato' : `${r.unmet.length} limiti non rispettati`, null, 'c']);
+  tip(e, rows, lines);
+}
+
+/** Elemento in tre dimensioni: si gira trascinando, si ingrandisce con la rotella, un clic su un tratto lo porta vicino. */
+function ElementView(s, R, C) {
+  const c = camera(s, R), v = S.prefs.view3, end = (e) => { const d = V.spin; V.spin = null; if (d && !d.moved && e.type === 'pointerup' && V.over && R.element.spans.length > 1) focusOn(V.over); };
+  const q = elementScene({ w: V.w, h: V.h, C, s, R, view: c, show: v, sag: v.sag !== false ? sagOf(R) : null, svg: {
+    class: 'spin', onpointerdown: (e) => { V.spin = { x: e.clientX, y: e.clientY, moved: false, pan: e.shiftKey || e.button > 0 }; }, onpointerup: end, onpointercancel: end, oncontextmenu: (e) => e.preventDefault(), ondblclick: resetView,
+    onpointermove: (e) => {
+      const d = V.spin; if (!d) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y; if (!d.moved && Math.hypot(dx, dy) < 4) return;
+      if (!d.moved) { d.moved = true; e.currentTarget.setPointerCapture(e.pointerId); tip(null, null); }
+      if (d.pan) { c.px += dx; c.py += dy; } else { c.yaw += dx * 0.008; c.pitch = Math.max(-1.45, Math.min(1.45, c.pitch + dy * 0.008)); }
+      d.x = e.clientX; d.y = e.clientY; c.moved = true; redraw();
+    },
+    onwheel: (e) => { e.preventDefault(); const z = Math.max(0.5, Math.min(12, c.zoom * Math.exp(-e.deltaY * 0.0012))), f = z / c.zoom; c.zoom = z; c.px *= f; c.py *= f; c.moved = true; redraw(); },
+    onpointerleave: () => { V.over = null; tip(null, null); },
+  }, onRun: (g) => ({ onpointerdown: () => { V.over = g.side; }, onpointermove: (e) => { V.over = g.side; if (!V.spin) runTip(e, s, R, g); }, onpointerleave: () => { V.over = null; if (!V.spin) tip(null, null); } }) });
+  return q.node;
+}
+
+function SideView(s, R, C) {
+  const dirs = shearDirs(R), dir = dirs.includes(V.dir) ? V.dir : dirs[0];
+  return elementSide({ w: V.w, h: V.h, C, R, dir }).node;
+}
+
+/** Al posto dei disegni della freccia, finche' manca qualcosa: che cosa, e un pulsante che porta a scriverlo. */
+const SagBlank = (s, R) => { const on = !!s.member.defl, [say, go] = R.defl && !R.defl.todo ? ['Il disegno in 3D ha bisogno della lunghezza della trave: scrivila nel riquadro «Freccia» a sinistra.', 'Scrivi la lunghezza'] : deflectionAsk(s); return h('div', { class: 'blank' }, h('p', null, on ? say : 'La freccia dipende da lunghezza, vincoli e carichi della trave.'), btn(go, () => act.askDeflection(), { primary: true, title: on ? null : 'Mette la spunta nel riquadro «Freccia» e porta al primo dato da scrivere' })); };
+
+/** Freccia: trave con carico e fessure, deformata e momenti; in tabella gli stessi valori a distanze uguali. */
+function DeflView(s, R, C) {
+  const D = R.defl;
+  if (!D || D.todo === 'len') return SagBlank(s, R);
+  if (V.table && D.end) {
+    const rows = deflectionRows(D, 20).map((q) => [fmt(q.x / 1000, 2), fmt(q.M / UNIT.M, decF(1)), q.cracked ? 'sì' : 'no', fmt(q.zeta, 3), fmt(q.k * 1e6, 3), fmt(q.now, 2), fmt(q.v, 2), ...(D.first ? [fmt(q.v - q.first, 2)] : [])]), head = ['x [m]', `M [${UNIT.m}]`, 'Fessurata', 'ζ', 'χ [10^{−3} 1/m]', 'Freccia subito [mm]', 'A lungo termine [mm]', ...(D.first ? ['Dopo i tramezzi [mm]'] : [])];
+    V.tsv = [head.map((t) => t.replace(/[_^{}]/g, '')), ...rows];
+    return tableView(head, rows, `${endsName(D.ends)}, combinazione quasi permanente. x parte da sinistra${D.ends === 'aa' ? '' : ', dove c’è l’incastro'}; ζ e χ sono a lungo termine.`);
+  }
+  const q = chartDefl({ w: V.w, h: V.h - 26, C, R, hover: V.hover, svg: hoverSvg() }), p = V.hover && q.near;
+  if (p) tip({ clientX: V.hover[2], clientY: V.hover[3] }, [[`x = ${fmt(p.x / 1000, 2)} m`, p.cracked ? 'fessurata' : 'integra', 'h'], ['M', `${sig(p.M / UNIT.M)} ${UNIT.m}`], ['χ', `${fmt(p.k * 1e6, 2)}·10^{−3} 1/m`], ['Freccia subito', `${fmt(p.now, 1)} mm`], ['A lungo termine', `${fmt(p.v, 1)} mm`], p.first != null ? ['Prima dei tramezzi', `${fmt(p.first, 1)} mm`] : null].filter(Boolean), lines); else if (V.hover) tip(null, null);
+  return [q.node, legend(D.end ? [['acc', 'A lungo termine'], ['dash', 'Subito, appena caricata'], D.first ? ['dots', 'Prima dei tramezzi'] : null, D.end.zones.length ? ['crk', 'Tratti fessurati'] : null] : [])];
 }
 
 /** Sezione senza misure: il contorno tratteggiato mostra quali sono; quelle gia' scritte compaiono con il loro numero. */
@@ -214,6 +288,7 @@ function MKView(s, R, C) {
 
 /** Diagramma momento-curvatura in esercizio: sezione integra, fessurata e valore intermedio. */
 function CurvView(s, R, C) {
+  if (!selected()) return h('div', { class: 'blank' }, h('p', null, 'Il grafico compare quando scrivi le sollecitazioni di esercizio.'));
   const L = selected(), time = S.prefs.time === 'breve' ? 'breve' : 'lungo', data = L ? dataCurv(R.section, R, L, time) : null;
   if (V.table && data && data.pts) {
     const rows = data.pts.map((p) => [fmt(p.M / UNIT.M, decF(2)), fmt(p.k1 * 1e6, 3), p.k2 == null ? '–' : fmt(p.k2 * 1e6, 3), fmt(p.zeta, 3), fmt(p.k * 1e6, 3)]), head = [`M [${UNIT.m}]`, 'χ_{1} [10^{−3} 1/m]', 'χ_{2} [10^{−3} 1/m]', 'ζ', 'χ_{m} [10^{−3} 1/m]'];
@@ -265,16 +340,27 @@ const eye = () => { const v = S.prefs.view, t = (k, l) => check(l, v[k], (x) => 
 export function Center(children) {
   const s = section(), R = result(), tab = tabNow(), bad = !R || R.errors.length, only = R && R.onlyBars, left = (R && R.todo) || [], wait = left.length > 0, C = colors();
   let body, tools = null;
-  if (wait && (bad ? tab !== 'section' : !['section', 'props'].includes(tab))) body = h('div', { class: 'blank' }, h('p', null, left[0].text), h('p', null, tab === 'props' ? 'Le caratteristiche compaiono con le misure della sezione.' : 'Il grafico compare quando la sezione è completa.'));
+  // nella parte SLE la freccia si puo' chiedere anche prima di scrivere le sollecitazioni: le manca solo quello che e' suo
+  const sag = part() === 'sle' && (tab === 'defl' || tab === 'elem'), free = sag && !bad && left.every((q) => q.id === 'loads');
+  if (sag && free && (tab === 'defl' ? !R.defl : !R.element)) body = SagBlank(s, R);
+  else if (tab === 'elem' || tab === 'side' || tab === 'defl') {
+    if (R && !bad && (tab === 'defl' ? R.defl && !wait : R.element)) { try { body = { elem: ElementView, side: SideView, defl: DeflView }[tab](s, R, C); } catch (e) { console.error(e); body = h('div', { class: 'blank' }, h('p', null, 'Disegno non disponibile per questi dati.')); } } else body = h('div', { class: 'blank' }, only ? h('p', null, 'Con le sole barre non c’è un elemento da disegnare.') : left.length ? [h('p', null, left[0].text), h('p', null, sag ? 'La freccia compare quando la sezione è completa.' : 'L’elemento si disegna con la sezione e la lunghezza.')] : [icon('warn', 22), h('p', null, R && R.errors.length ? R.errors.join(' ') : 'Calcolo in corso…')]);
+  } else if (wait && (bad ? tab !== 'section' : !['section', 'props'].includes(tab))) body = h('div', { class: 'blank' }, h('p', null, left[0].text), h('p', null, tab === 'props' ? 'Le caratteristiche compaiono con le misure della sezione.' : 'Il grafico compare quando la sezione è completa.'));
   else if (bad && wait) body = ShapeGuide(s, R, C);
   else if (bad) body = h('div', { class: 'blank' }, icon('warn', 22), h('p', null, R && R.errors.length ? R.errors.join(' ') : 'Calcolo in corso…'));
   else if (only && !['section', 'props'].includes(tab)) body = h('div', { class: 'blank' }, h('p', null, 'Con le sole barre non esiste un dominio di resistenza: guarda gli sforzi nella scheda Sezione.'));
   else {
     try { body = { section: SectionView, nm: NMView, mm: MMView, mk: MKView, curv: CurvView, '3d': View3D, props: PropsView }[tab](s, R, C); } catch (e) { console.error(e); body = h('div', { class: 'blank' }, h('p', null, 'Disegno non disponibile per questi dati.')); }
   }
-  const chart = !wait && ['nm', 'mm', 'mk', 'curv'].includes(tab), tableOn = chart && V.table;
+  const E = R && R.element, solid = E && !bad && (tab === 'elem' || tab === 'side'), chart = !wait && (['nm', 'mm', 'mk', 'curv'].includes(tab) || (tab === 'defl' && !!R.defl && !!R.defl.end)), tableOn = chart && V.table;
   if (!bad) tools = [
     tab === 'curv' && chart && !only ? seg(S.prefs.time === 'breve' ? 'breve' : 'lungo', [['breve', 'Breve termine', 'All’applicazione del carico: senza viscosità né ritiro'], ['lungo', 'Lungo termine', 'A tempo infinito: con viscosità e ritiro']], (v) => setPrefs((p) => { p.time = v; })) : null,
+    tab === 'elem' && solid ? [
+      E.spans.length > 1 ? seg((V.cam && V.cam.focus) || '', [['', 'Tutto'], ...sideNames(s)], (v) => { camera(s, R); if (v) focusOn(v); else resetView(); }, { title: 'Parte da inquadrare' }) : null,
+      h('span', { class: 'opts' }, [['dims', 'Quote'], ['conc', 'Calcestruzzo'], ...(sagOf(R) ? [['sag', 'Deformata']] : [])].map(([k, t]) => check(t, S.prefs.view3[k] !== false, (v) => setPrefs((p) => { p.view3 = { ...p.view3, [k]: v }; })))),
+      V.cam && V.cam.moved ? btn('Vista iniziale', resetView, { quiet: true, title: 'Rimette l’elemento come all’inizio (doppio clic sul disegno)' }) : h('span', { class: 'hint' }, 'Trascina per ruotare, rotella per ingrandire.')] : null,
+    tab === 'side' && solid && shearDirs(R).length > 1 ? seg(shearDirs(R).includes(V.dir) ? V.dir : 'y', [['y', 'Taglio Vy'], ['x', 'Taglio Vx']], (v) => { V.dir = v; redraw(); }) : null,
+    tab === 'section' && R.part === 'ele' && E && hasRuns(s) ? seg(runNow(R).key, E.runs.map((r) => [r.key, r.name]), (v) => { V.run = v; redraw(); }, { title: 'Tratto di cui si vedono le staffe' }) : null,
     tab === 'section' ? eye() : null,
     tab === 'nm' && chart && !only ? seg(axisOf(s, 'axisNM'), [['x', 'Mx'], ['y', 'My'], ['d', 'Direzione di M', 'Piano del momento della combinazione scelta']], (v) => setAxis(s, 'axisNM', v)) : null,
     tab === 'mk' && chart && !only ? seg(axisOf(s, 'axisK'), [['x', 'Mx'], ['y', 'My'], kindOf(s).id === 'deviata' && ['d', 'Direzione di M', 'Piano del momento della combinazione scelta']].filter(Boolean), (v) => setAxis(s, 'axisK', v)) : null,
@@ -284,9 +370,9 @@ export function Center(children) {
     tab === 'section' && !only ? btn('Modifica', () => { V.edit = !V.edit; S.pickBar = null; V.vertex = null; redraw(); }, { icon: 'edit', quiet: true, active: V.edit, title: 'Sposta, aggiungi o elimina barre sul disegno' }) : null,
     chart && !only ? btn('', () => { V.table = !V.table; V.hover = null; tip(null, null); redraw(); }, { icon: V.table ? 'chart' : 'table', quiet: true, title: V.table ? 'Mostra il grafico' : 'Mostra la tabella dei valori' }) : null,
     tab === 'props' || tableOn ? btn('Copia', () => act.copyText(V.tsv.map((r) => r.join('\t')).join('\n').replace(/\u202f/g, '').replace(/\u2212/g, '-'), 'Tabella copiata: incollala in Excel.'), { icon: 'copy', quiet: true })
-      : tab === 'section' || chart ? btn('', (e) => menu(e.currentTarget, [{ label: 'Copia come immagine', on: () => act.exportImage(tab, 'copy') }, { label: 'Salva PNG', on: () => act.exportImage(tab, 'png') }, { label: 'Salva SVG (vettoriale)', on: () => act.exportImage(tab, 'svg') }], { right: true }), { icon: 'copy', quiet: true, title: 'Copia o salva il disegno' }) : null];
+      : tab === 'section' || chart || solid ? btn('', (e) => menu(e.currentTarget, [{ label: 'Copia come immagine', on: () => act.exportImage(tab, 'copy') }, { label: 'Salva PNG', on: () => act.exportImage(tab, 'png') }, { label: 'Salva SVG (vettoriale)', on: () => act.exportImage(tab, 'svg') }], { right: true }), { icon: 'copy', quiet: true, title: 'Copia o salva il disegno' }) : null];
   return h('main', { class: 'center' },
-    h('nav', { class: 'tabs', role: 'tablist' }, TABS[part()].map(([k, t, off]) => h('button', { type: 'button', role: 'tab', disabled: !!off, title: off ? `${t}: ${SOON}` : null, 'aria-selected': String(k === tab), class: k === tab ? 'on' : '', onclick: () => { V.hover = null; tip(null, null); setPrefs((p) => { p[tabKey()] = k; }); } }, off ? icon('lock', 12) : null, t))),
+    h('nav', { class: 'tabs', role: 'tablist' }, tabs().map(([k, t, off]) => h('button', { type: 'button', role: 'tab', disabled: !!off, title: off ? `${t}: ${SOON}` : null, 'aria-selected': String(k === tab), class: k === tab ? 'on' : '', onclick: () => { V.hover = null; tip(null, null); setPrefs((p) => { p[tabKey()] = k; }); } }, off ? icon('lock', 12) : null, t))),
     h('div', { class: 'tools' }, tools),
     V.edit && tab === 'section' && !bad ? editBar(s) : null,
     h('div', { class: cx('stage', S.stale && 'stale'), key: 'stage', hook: watchSize }, h('div', { class: 'fit' }, body)),

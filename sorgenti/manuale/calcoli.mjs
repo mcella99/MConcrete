@@ -3,9 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { M, r, B1, B2, bar, T, P, Tneg, state as st, ultimate, breakAt, atCurvature, skew as sk, solve, service, cracked } from './conti.mjs';
+import { M, r, B1, B2, bar, T, P, Tneg, state as st, ultimate, breakAt, atCurvature, skew as sk, solve, service, cracked, creepByClass } from './conti.mjs';
 import { F, section, state, moment, domain, skew, crackFig } from './figure.mjs';
-import { compare, support } from './confronto.mjs';
+import { compare, support, beamRuns, columnRuns } from './confronto.mjs';
+import { elementScene, VIEW } from '../src/ui/beam.js';
+import { chartDefl } from '../src/ui/deflview.js';
+import { LIGHT } from '../src/ui/palette.js';
 import { NOTICE } from '../src/app/notice.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), V = JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version;
@@ -14,7 +17,7 @@ const f = (...l) => `<div class="f">${l.map((q) => `<p>${q}</p>`).join('')}</div
 const table = (head, rows, cls = '') => `<table class="num ${cls}"><thead><tr>${head.map((q) => `<th>${q}</th>`).join('')}</tr></thead>${rows.map((q) => `<tr${q.sum ? ' class="sum"' : ''}>${(q.sum || q).map((v) => `<td>${v}</td>`).join('')}</tr>`).join('')}</table>`;
 const ref = (t) => `<span class="ref">${t}</span>`;
 
-const h = solve(), n = support(), cmp = compare(h), u = h.t.u, y = h.t.duct.y, wT = h.wT, lt = h.lt;
+const h = solve(), n = support(), cmp = compare(h), u = h.t.u, y = h.t.duct.y, wT = h.wT, lt = h.lt, k25 = creepByClass(25, lt.h0), k45 = creepByClass(45, lt.h0);
 /** Tabella delle forze di uno stato della sezione, con risultante e momento. */
 const forces = (S, q) => table(['Elemento', 'y [mm]', 'ε [‰]', 'σ<sub>s</sub> [MPa]', 'σ<sub>c</sub> tolta [MPa]', 'forza F [kN]', 'braccio z [mm]', 'F·z [kNm]'], [
   ['Calcestruzzo', F(q.yc, 1), '', '', '', kN(q.C), F(S.h / 2 - q.yc, 1), km(q.C * (S.h / 2 - q.yc))], ...q.rows.map((b) => [b.t, F(b.y, 0), pm(b.e), F(b.s, 1), F(b.c, 2), kN(b.F), F(b.z, 0), km(b.F * b.z)]), { sum: ['Somma', '', '', '', '', `N = ${kN(q.N)}`, '', `M = ${km(q.M)}`] }]);
@@ -23,11 +26,11 @@ const trials = (S, N, list, eTop = M.ecu) => table(['x di prova [mm]', 'C [kN]',
 
 // ---------------------------------------------------------------- testo
 const head = `<img class="logo" src="../launcher/logo-chiaro.svg" alt="MConcrete"><h1>Calcoli svolti</h1>
-<p class="lead">Tutti i conti che MConcrete fa su una sezione rettangolare, passaggio per passaggio: stato limite ultimo e stato limite di esercizio, secondo NTC 2018 e Circolare 7/2019.</p>
+<p class="lead">Tutti i conti che MConcrete fa su una sezione rettangolare, passaggio per passaggio: stato limite ultimo, stato limite di esercizio con la freccia della trave e taglio con le staffe a tratti, secondo NTC 2018 e Circolare 7/2019.</p>
 <div class="box"><b>A che cosa serve.</b> Chi usa un programma deve poter sapere che cosa calcola. Qui ogni formula è scritta, poi ripetuta con i numeri, con il paragrafo di norma da cui viene. I conti si possono rifare con una calcolatrice. L'ultima parte mette i risultati a mano accanto a quelli del programma.</div>
-<div class="box"><b>Solo per confronto e predimensionamento.</b> MConcrete non sostituisce il calcolo strutturale né le verifiche del progettista. Il testo completo è nella parte 9.</div>
+<div class="box"><b>Solo per confronto e predimensionamento.</b> MConcrete non sostituisce il calcolo strutturale né le verifiche del progettista. Il testo completo è nella parte 11.</div>
 <h2>Che cosa trovi</h2>
-<table class="idx"><tr><td>1</td><td>Dati, ipotesi e materiali</td><td>5</td><td>Pilastro, SLU: pressoflessione deviata</td></tr><tr><td>2</td><td>Trave, SLU: flessione retta e duttilità</td><td>6</td><td>Pilastro: limiti normativi</td></tr><tr><td>3</td><td>Trave: limiti normativi</td><td>7</td><td>Trave, SLE: tensioni, fessure, curvatura</td></tr><tr><td>4</td><td>Pilastro, SLU: pressoflessione retta e dominio N–M</td><td>8</td><td>Pilastro, SLE: tensioni, fessure, curvatura</td></tr><tr><td></td><td></td><td>9</td><td>Scelte di calcolo, limiti e avvertenza</td></tr><tr><td></td><td></td><td>10</td><td>Conti a mano e programma a confronto</td></tr></table>`;
+<table class="idx"><tr><td>1</td><td>Dati, ipotesi e materiali</td><td>5</td><td>Pilastro, SLU: pressoflessione deviata</td></tr><tr><td>2</td><td>Trave, SLU: flessione retta e duttilità</td><td>6</td><td>Pilastro: limiti normativi</td></tr><tr><td>3</td><td>Trave: limiti normativi</td><td>7</td><td>Trave, SLE: tensioni, fessure, curvatura</td></tr><tr><td>4</td><td>Pilastro, SLU: pressoflessione retta e dominio N–M</td><td>8</td><td>Pilastro, SLE: tensioni, fessure, curvatura</td></tr><tr><td></td><td></td><td>9</td><td>Trave, SLE: la freccia</td></tr><tr><td></td><td></td><td>10</td><td>Elementi: taglio e staffe a tratti</td></tr><tr><td></td><td></td><td>11</td><td>Scelte di calcolo, limiti e avvertenza</td></tr><tr><td></td><td></td><td>12</td><td>Conti a mano e programma a confronto</td></tr></table>`;
 
 const s1 = `<h2>1. Dati, ipotesi e materiali</h2>
 <p>Le sezioni sono quelle degli «Esempi» del programma: si aprono con <b>Esempi</b>, in alto. Barre φ18, area di ognuna π·18²/4 = ${F(a18, 2)} mm². Copriferro netto 35 mm, staffe φ8: il centro delle barre dista dal lembo d′ = 35 + 8 + 18/2 = <b>52 mm</b>.</p>
@@ -168,7 +171,9 @@ ${f(`h_{0} = 2·A_{c}/u = 2·150000/1600 = ${F(lt.h0, 1)} mm,   φ = ${F(lt.phi,
 <p>x, J e baricentro si ricalcolano con n = ${F(cl.n, 3)}: l'acciaio pesa di più perché il calcestruzzo si è ammorbidito.</p>
 ${table(['Sezione', 'x o baricentro [mm]', 'J [cm⁴]', 'S [cm³]', 'dal carico M/(E<sub>c,eff</sub>·J)', 'dal ritiro χ<sub>cs</sub>', 'totale [10⁻³ 1/m]'], [['Integra', F(cl.w.y, 2), F(cl.w.J / 1e4, 0), F(cl.one.St / 1e3, 1), cu(cl.one.load), cu(cl.one.sh), cu(cl.one.k)], ['Fessurata', F(cl.q.x, 2), F(cl.q.Jn / 1e4, 0), F(cl.two.St / 1e3, 1), cu(cl.two.load), cu(cl.two.sh), cu(cl.two.k)]])}
 ${f(`ζ = 1 − 0,5·(${km(h.mfT2)}/63)² = ${F(cl.zeta, 3)},   χ_{m} = ${F(cl.zeta, 3)}·${cu(cl.two.k)} + ${F(1 - cl.zeta, 3)}·${cu(cl.one.k)} = <b>${cu(cl.k)}·10⁻³ 1/m</b>`)}
-<p>La curvatura non ha un limite di norma. I limiti riguardano la freccia, che dipende da luce, vincoli e carichi: è in via di sviluppo nella parte «Elementi».</p>
+<p>La curvatura non ha un limite di norma. I limiti riguardano la freccia, che dipende da luce, vincoli e carichi: è nella parte 9.</p>
+<p><b>Se si sceglie «Viscosità secondo: Classe del cls».</b> La tabella non distingue la classe del calcestruzzo. La formula, ammessa come valutazione più precisa ${ref('NTC 11.2.10.7')}, usa la resistenza media f_{cm} in MPa e h_{0} in mm:</p>
+${f(`φ = φ_{RH}·β(f_{cm})·β(t_{0}),   β(f_{cm}) = 16,8/√f_{cm},   β(t_{0}) = 1/(0,1 + t_{0}^{0,2})`, `φ_{RH} = 1 + (1 − RH)/(0,1·∛h_{0})   se f_{cm} ≤ 35;   φ_{RH} = [1 + α_{1}·(1 − RH)/(0,1·∛h_{0})]·α_{2}   se f_{cm} &gt; 35`, `α_{1} = (35/f_{cm})^{0,7},   α_{2} = (35/f_{cm})^{0,2}`, `C25/30:  φ_{RH} = 1 + 0,25/(0,1·∛${F(lt.h0, 1)}) = ${F(k25.rh, 3)},   φ = ${F(k25.rh, 3)}·${F(k25.bf, 3)}·${F(k25.bt, 3)} = <b>${F(k25.phi, 3)}</b>   (tabella: ${F(lt.phi, 3)})`, `C45/55:  φ_{RH} = (1 + ${F(k45.a1, 3)}·${F(k45.dry, 3)})·${F(k45.a2, 3)} = ${F(k45.rh, 3)},   φ = ${F(k45.rh, 3)}·${F(k45.bf, 3)}·${F(k45.bt, 3)} = <b>${F(k45.phi, 3)}</b>   (tabella: ${F(lt.phi, 3)})`)}
 <h3>Appoggio in esercizio</h3>
 <p>Stessi passaggi con la sezione capovolta: 5φ18 tese, x = ${F(n.rara.x, 2)} mm, J = ${F(n.rara.Jn / 1e4, 0)} cm⁴, M_{fess} = ${km(n.mf)} kNm.</p>
 ${table(['Combinazione', 'M [kNm]', 'σ<sub>c</sub> [MPa]', 'σ<sub>s</sub> [MPa]', 'h<sub>c,ef</sub> [mm]', 'ρ<sub>eff</sub>', 's<sub>r,max</sub> [mm]', 'w<sub>k</sub> [mm]'], [['Rara', n.rara, 0], ['Frequente', n.freq, 1], ['Quasi permanente', n.qp, 1]].map(([t, q, w]) => [t, `−${q.m}`, F(q.sc), F(q.ss, 1), ...(w ? [F(q.w.hc, 1), `${F(q.w.rho * 100, 3)}%`, F(q.w.sr, 1), F(q.w.wk, 3)] : ['–', '–', '–', 'non richiesta'])]))}
@@ -197,18 +202,87 @@ ${table(wkHead, [wkRow('Frequente', pf, 0, '0,4'), wkRow('Quasi permanente', pq,
 ${f(`breve termine:  ζ = 1 − 1·1² = 0: vale la sezione integra,  χ_{m} = χ_{1} = 66·10⁶/(${F(pb.Ec, 0)}·${F(pb.w.J / 1e4, 0)}·10⁴) = <b>${cu(pb.k)}·10⁻³ 1/m</b>`, `lungo termine:  h_{0} = 2·160000/1600 = ${F(lp.h0, 0)} mm,  φ = ${F(lp.phi, 3)},  E_{c,eff} = ${F(pl.Ec, 0)} MPa,  n = ${F(pl.n, 3)},  ε_{cs} = ${pm(lp.tot, 4)}‰`, `  χ_{1} = 66·10⁶/(${F(pl.Ec, 0)}·${F(pl.w.J / 1e4, 0)}·10⁴) = ${cu(pl.one.k)}   (ritiro nullo: armatura simmetrica)`, `  χ_{2} = [66 + 540·(${F(pl.q.y, 2)} − 200)/1000]·10⁶/(${F(pl.Ec, 0)}·${F(pl.q.J / 1e4, 0)}·10⁴) + ritiro = ${cu(pl.two.load)} + ${cu(pl.two.sh)} = ${cu(pl.two.k)}`, `  ζ = 1 − 0,5·1² = 0,5,   χ_{m} = 0,5·${cu(pl.two.k)} + 0,5·${cu(pl.one.k)} = <b>${cu(pl.k)}·10⁻³ 1/m</b>`)}
 <p>In χ_{2} il momento è riportato al baricentro della sezione che reagisce, a ${F(pl.q.y, 2)} mm dal lembo compresso con x = ${F(pl.q.x, 2)} mm. Anche J è riferito a quel punto: J = J(x) − A·(x − ${F(pl.q.y, 2)})², con A = ${F(pl.q.A, 0)} mm² area omogeneizzata che reagisce. Il ritiro si calcola come nella trave, con k_{h} = 0,85.</p>`;
 
-const s9 = `<h2>9. Scelte di calcolo, limiti e avvertenza</h2>
+// ---- parte Elementi. I disegni sono quelli del programma, sulle stesse due sezioni
+const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const str = (q) => (Array.isArray(q) ? q.map(str).join('') : q == null || q === false ? '' : typeof q !== 'object' ? esc(q) : `<${q.tag}${Object.entries(q.props).filter(([k, v]) => v != null && v !== false && !k.startsWith('on') && !['key', 'hook'].includes(k)).map(([k, v]) => ` ${k}="${esc(v)}"`).join('')}>${q.kids.map(str).join('')}</${q.tag}>`);
+const X = h.el, XT = X.t, XP = X.p, sX = beamRuns(), sY = columnRuns(), solid = (s, R, w, hh, box) => str(elementScene({ w, h: hh, C: LIGHT, s, R, view: VIEW[s.member.type], show: { dims: true, conc: true } }).node).replace(/ width="\d+" height="\d+" viewBox="[^"]*"/, ` viewBox="${box}"`), Q9 = (d, b) => 0.9 * d * b * 0.5 * M.fcd;
+const trussText = (b, d, A, s, q, ac) => [`A_{sw}/s = ${F(A, 2)}/${s} = ${F(A / s, 4)} mm²/mm`, `cot θ = √[${b}·${ac ? `${F(q.ac, 4)}·` : ''}0,5·${F(M.fcd, 3)}/(${F(A / s, 4)}·${F(M.fyd, 2)}) − 1] = ${F(q.raw, 3)}${q.raw > 2.5 ? ' > 2,5,  quindi cot θ = 2,5' : ''}`, `V_{Rsd} = 0,9·${d}·${F(A / s, 4)}·${F(M.fyd, 2)}·${F(q.cot, 3)} = ${kN(q.Vs)} kN`, `V_{Rcd} = 0,9·${d}·${b}·${ac ? `${F(q.ac, 4)}·` : ''}0,5·${F(M.fcd, 3)}·${F(q.cot, 3)}/(1 + ${F(q.cot, 3)}²) = ${kN(q.Vc)} kN`, `V_{Rd} = min(V_{Rsd}; V_{Rcd}) = <b>${kN(q.V)} kN</b>`];
+const s10 = `<h2 class="pg">10. Elementi: taglio e staffe a tratti</h2>
+<p>La trave della parte 9 e un pilastro, con la loro lunghezza e le staffe divise in tratti: più fitte agli estremi, più larghe al centro. Ogni tratto ha la sua resistenza e si confronta con il taglio delle combinazioni che lo riguardano. Le combinazioni N, M e V le scrive chi usa il programma: i carichi al metro servono solo per la freccia.</p>
+<h3>Trave 30×50 cm, L = 6,00 m, 4φ18 sopra e 4φ18 sotto</h3>
+<div class="mid" style="width:82%;margin:0 auto">${solid(sX, cmp.X[0], 760, 330, '0 34 760 250')}</div>
+<p>Estremi: φ8/15 a due bracci per 1,20 m, V_{Ed} = 170 kN. Centro: φ8/20 per 3,60 m, V_{Ed} = 105 kN. d = 448 mm, A_{sw} = 2·50,27 = ${F(XT.A, 2)} mm².</p>
+<h3>Passo 1. Basta il solo calcestruzzo? ${ref('NTC 4.1.2.3.5.1, [4.1.23]')}</h3>
+<p>Si comincia sempre da qui, come se le staffe non ci fossero. V_{Rd,cls} è la resistenza del solo calcestruzzo, aiutato dalle barre tese.</p>
+${f(`k = 1 + √(200/448) = ${F(X.bare.k, 3)},   ρ_{1} = A_{sl}/(b_{w}·d) = ${F(T.As, 1)}/(300·448) = ${F(X.bare.rho * 100, 3)}%`, `v = max[0,18·k·(100·ρ_{1}·f_{ck})^{1/3}/γ_{c};  0,035·k^{3/2}·√f_{ck}] = max(${F(X.bare.v1, 3)}; ${F(X.bare.v2, 3)}) MPa`, `V_{Rd,cls} = ${F(Math.max(X.bare.v1, X.bare.v2), 3)}·300·448 = <b>${kN(X.bare.V)} kN</b>`, `estremi:  170 &gt; ${kN(X.bare.V)}      centro:  105 &gt; ${kN(X.bare.V)}      <b>servono le staffe</b> in tutti e due i tratti`)}
+<p>Finché le staffe non sono scritte le barre stanno 8 mm più in fuori: d = 456 mm e V_{Rd,cls} = ${kN(X.none.V)} kN. Se il calcestruzzo bastasse, le NTC chiederebbero comunque le staffe minime (Passo 5) e le barre inferiori dovrebbero portare all'appoggio uno sforzo pari al taglio.</p>
+<h3>Passo 2. L'inclinazione delle bielle ${ref('NTC 4.1.2.3.5.2')}</h3>
+<p>Con le staffe il taglio è portato da un traliccio: bielle di calcestruzzo compresse e staffe tese. L'angolo si sceglie dove i due si rompono insieme, V_{Rsd} = V_{Rcd}, con 1 ≤ cot θ ≤ 2,5 [4.1.25]. Senza sforzo normale α_{c} = 1.</p>
+${f(`V_{Rsd} = 0,9·d·(A_{sw}/s)·f_{yd}·cot θ   ${ref('[4.1.27]')}      V_{Rcd} = 0,9·d·b_{w}·α_{c}·0,5·f_{cd}·cot θ/(1 + cot²θ)   ${ref('[4.1.28]')}`, `uguali per   cot θ = √[b_{w}·α_{c}·0,5·f_{cd}/((A_{sw}/s)·f_{yd}) − 1]`)}
+<h3>Passo 3. Resistenza di ogni tratto</h3>
+<div class="duo"><div><p><b>Estremi, φ8/15</b></p>${f(...trussText(300, 448, XT.A, 150, XT.e), `170/${kN(XT.e.V)} = ${F(XT.e.ratio, 3)}   ${ok(XT.e.ratio, 1)}`)}</div><div><p><b>Centro, φ8/20</b></p>${f(...trussText(300, 448, XT.A, 200, XT.c), `105/${kN(XT.c.V)} = ${F(XT.c.ratio, 3)}   ${ok(XT.c.ratio, 1)}`)}</div></div>
+<h3>Passo 4. Il passo più largo che basta</h3>
+<p>Si prende l'inclinazione più bassa che le bielle sopportano con quel taglio, poi si calcola il passo delle staffe.</p>
+${f(`v = V_{Ed}/(0,9·d·b_{w}·0,5·f_{cd}),   cot θ = min{2,5; [1 + √(1 − 4v²)]/(2v)},   s = A_{sw}·0,9·d·f_{yd}·cot θ/V_{Ed}`, `estremi:  v = 170/${kN(Q9(448, 300))} = ${F(XT.e.VEd / Q9(448, 300), 3)},  cot θ = ${F(XT.e.max.cot, 2)},  s = <b>${F(XT.e.max.s, 0)} mm</b>`, `centro:  v = 105/${kN(Q9(448, 300))} = ${F(XT.c.VEd / Q9(448, 300), 3)},  cot θ = ${F(XT.c.max.cot, 2)},  s = <b>${F(XT.c.max.s, 0)} mm</b>`)}
+<h3>Passo 5. Limiti normativi, a parte ${ref('NTC 4.1.6.1.1')}</h3>
+${table(['Regola', 'Conto', 'Estremi', 'Centro', 'Limite'], [['Staffe minime', '1,5·300', `${F(XT.e.ast, 0)} mm²/m`, `${F(XT.c.ast, 0)} mm²/m`, '≥ 450 mm²/m'], ['Passo massimo', 'min(0,8·448; 1000/3)', '150 mm', '200 mm', '≤ 333 mm'], ['Passo con barre compresse', '15·18', '150 mm', '200 mm', '≤ 270 mm']])}
+<p>Il passo più largo ammesso dalle regole è il più piccolo fra 333, 270 e quello delle staffe minime, ${F(XT.A, 2)}·1000/450 = ${F((XT.A * 1000) / 450, 0)} mm. Il programma mostra i due valori separati, quello del taglio e quello delle regole, e propone la misura intera più larga che rispetta tutti e due: 200 mm.</p>
+<h3>Passo 6. Effetti sulle barre longitudinali ${ref('NTC 4.1.2.3.5.2, [4.1.30]; 4.1.6.1.1')}</h3>
+${f(`traslazione del diagramma dei momenti:  a_{1} = 0,9·d·cot θ/2 = 0,9·448·2,5/2 = ${F(X.a1, 0)} mm`, `all'appoggio di estremità:  F = V_{Ed}·cot θ/2 = 170·2,5/2 = ${kN(X.end)} kN,   A_{s} ≥ F/f_{yd} = ${F(X.end / M.fyd, 0)} mm²;   ci sono 4φ18 = ${F(T.As, 0)} mm²`)}
+<p>Il programma aumenta M_{Ed} di V_{Ed}·a_{1} solo se si mette la spunta «Traslazione del momento»: serve quando i momenti scritti non sono già quelli del diagramma traslato.</p>
+<h3>Passo 7. Numero delle staffe</h3>
+${f(`estremi:  1200/150 = 8 per parte      centro:  3600/200 = 18      totale 8 + 18 + 8 = 34`)}
+<p>Se la divisione non è esatta si arrotonda per eccesso. Nel disegno le staffe sono distribuite in modo uniforme nel tratto, quindi a un passo non più largo di quello scritto; la verifica usa il passo scritto.</p>
+<h3>Pilastro 40×40 cm, L = 3,20 m, 8φ18</h3>
+<div class="side"><div style="width:40mm">${solid(sY, cmp.X[1], 300, 420, '48 20 192 380')}</div><div><p>Piede e testa: φ8/10 per 0,60 m. Centro: φ8/20 per 2,00 m. Con una legatura per lato i bracci sono tre: A_{sw} = 3·50,27 = ${F(XP.A, 2)} mm². d = 348 mm.</p><p><b>Solo calcestruzzo.</b> Alla resistenza si aggiunge 0,15·σ_{cp}, con σ_{cp} = N/A_{c} non oltre 0,2·f_{cd} = ${F(0.2 * M.fcd, 2)} MPa: qui vale il limite in tutte e due le combinazioni. Dal lato teso ci sono 3φ18.</p>${f(`V_{Rd,cls} = [max(${F(XP.N[0].bare.v1, 3)}; ${F(XP.N[0].bare.v2, 3)}) + 0,15·${F(0.2 * M.fcd, 2)}]·400·348 = <b>${kN(XP.N[0].bare.V)} kN</b>`, `V_{Ed} = 50 ≤ ${kN(XP.N[0].bare.V)}:  per la resistenza le staffe non servono`)}<p><b>Con le staffe</b>, che le regole sui pilastri chiedono comunque, la compressione aiuta le bielle finché non è troppo alta: α_{c} dipende da σ_{cp} = N/A_{c}.</p>${f(`α_{c} = 1 + σ_{cp}/f_{cd}   se σ_{cp} &lt; 0,25·f_{cd} = ${F(0.25 * M.fcd, 2)} MPa`, `α_{c} = 1,25   fino a 0,5·f_{cd} = ${F(0.5 * M.fcd, 2)} MPa`, `α_{c} = 2,5·(1 − σ_{cp}/f_{cd})   oltre`, `N = 500 kN:  σ_{cp} = 500000/160000 = ${F(XP.N[0].e.sigma, 3)},  α_{c} = ${F(XP.N[0].e.ac, 4)}`, `N = 1200 kN:  σ_{cp} = ${F(XP.N[1].e.sigma, 3)},  α_{c} = ${F(XP.N[1].e.ac, 4)}`)}</div></div>
+<div class="duo"><div><p><b>Piede e testa, N = 500 kN</b></p>${f(...trussText(400, 348, XP.A, 100, XP.N[0].e, true))}</div><div><p><b>Centro, N = 500 kN</b></p>${f(...trussText(400, 348, XP.A, 200, XP.N[0].c, true))}</div></div>
+${table(['Combinazione', 'Tratto', 'α<sub>c</sub>', 'cot θ', 'V<sub>Rd</sub> [kN]', 'V<sub>Ed,y</sub>', 'V<sub>Ed,x</sub>', 'coefficiente'], XP.N.flatMap((l) => [['e', 'Piede e testa'], ['c', 'Centro']].map(([k, t]) => [`N = ${F(l.N, 0)} kN`, t, F(l[k].ac, 4), F(l[k].cot, 3), kN(l[k].V), F(l.Vy, 0), F(l.Vx, 0), `<b>${F(l[k].ratio, 3)}</b>`])))}
+<p>La sezione è quadrata, quindi V_{Rd} è uguale nelle due direzioni. V_{y} e V_{x} si verificano una alla volta, come fanno le formule delle NTC. Limiti del pilastro (4.1.6.1.2): φ staffe ≥ max(6; 18/4), passo ≤ min(12·18; 250) = 216 mm.</p>`;
+
+// ---- freccia: la stessa trave su due appoggi, poi con due incastri come nell'esempio del programma
+const D1 = h.f1, D2 = h.f2, chart = (R, w, hh) => str(chartDefl({ w, h: hh, C: LIGHT, R }).node).replace(/ width="\d+" height="\d+"/, ''), half = [0, 1, 2, 3, 4, 5, 6].map((i) => i * 500), simp = [1, 4, 2, 4, 2, 4, 1], coarse = (0.5 / 3) * half.reduce((v, x, i) => v + simp[i] * D1.end.at(x).k * 1e6 * (x / 1e3), 0), M1 = D1.end.at(3000), M0 = D1.now.at(3000);
+const lawRow = (t, q) => [t, F(q.v.n, 3), F(q.v.w.J / 1e4, 0), F(q.v.q.x, 2), F(q.v.q.Jn / 1e4, 0), F(q.a1 * 1e12, 4), F(q.a2 * 1e12, 4), cu(q.s2)];
+const s9 = `<h2 class="pg">9. Trave, SLE: la freccia</h2>
+<p>Trave 30×50 cm, L = 6,00 m, con 4φ18 sopra e 4φ18 sotto; materiali e copriferro non cambiano. Qui si scrivono i carichi al metro e i vincoli. Dal carico vengono i momenti, dai momenti le curvature di ogni punto, dalle curvature la freccia ${ref('Circolare C4.1.2.2.2')}.</p>
+<h3>Passo 1. Carichi e momenti, trave su due appoggi</h3>
+${f(`peso proprio  g_{0} = 25·0,30·0,50 = ${F(D1.p.rare - 22, 2)} kN/m,   g_{1} = 6,   g_{2} = 8,   q = 8 kN/m,   ψ_{2} = 0,3`, `rara:  p = 3,75 + 6 + 8 + 8 = ${F(D1.p.rare, 2)} kN/m,   M = p·L²/8 = ${km(D1.rare.mid)} kNm in mezzeria`, `quasi permanente:  p = 3,75 + 6 + 8 + 0,3·8 = ${F(D1.p.qp, 2)} kN/m,   M = ${km(D1.end.mid)} kNm`)}
+<p>La combinazione rara apre le fessure, che poi restano aperte. La freccia si calcola con quella quasi permanente, cioè con il carico che resta nel tempo.</p>
+<h3>Passo 2. Dove la trave è fessurata</h3>
+${f(`J = ${F(D1.w.J / 1e4, 0)} cm⁴ (sezione integra con le barre, n = ${F(M.ne, 3)}),   M_{f} = f_{ctm}·J/250 = ${F(M.fctm, 3)}·${F(D1.w.J / 1e4, 0)}·10⁴/250 = <b>${km(D1.Mf)} kNm</b>`, `M(x) = p·x·(L − x)/2 supera M_{f}, con la rara, da x = L/2 − √(L²/4 − 2·M_{f}/p) = ${F((3000 - Math.sqrt(9e6 - (2 * D1.Mf) / D1.p.rare)) / 1e3, 3)} m fino al punto simmetrico`)}
+<h3>Passo 3. Curvatura per ogni kNm</h3>
+<p>Le formule sono quelle della parte 7, Passo 5, con 4φ18 anche sopra. Viscosità e ritiro sono gli stessi: φ = ${F(D1.lt.phi, 3)}, ε_{cs} = ${pm(D1.lt.tot, 4)}‰.</p>
+${table(['Tempo', 'n', 'J integra [cm⁴]', 'x fessurata [mm]', 'J fessurata [cm⁴]', 'χ<sub>1</sub>/M [10⁻³ 1/m per kNm]', 'χ<sub>2</sub>/M', 'χ<sub>cs</sub>, fessurata [10⁻³ 1/m]'], [lawRow('Subito', D1.short), lawRow('Lungo termine', D1.long)])}
+<p>Con barre uguali sopra e sotto il ritiro non curva la sezione integra. In mezzeria, con M = ${km(D1.end.mid)} kNm:</p>
+${f(`subito:  ζ = 1 − (${km(D1.Mf)}/${km(D1.end.mid)})² = ${F(M0.z, 3)},   χ = ${F(M0.z, 3)}·${cu(M0.k2)} + ${F(1 - M0.z, 3)}·${cu(M0.k1)} = ${cu(M0.k)}·10⁻³ 1/m`, `lungo termine:  ζ = 1 − 0,5·(${km(D1.Mf)}/${km(D1.end.mid)})² = ${F(M1.z, 3)},   χ = ${F(M1.z, 3)}·${cu(M1.k2)} + ${F(1 - M1.z, 3)}·${cu(M1.k1)} = ${cu(M1.k)}·10⁻³ 1/m`)}
+<h3>Passo 4. Dalle curvature alla freccia</h3>
+<p>In una trave simmetrica su due appoggi la freccia in mezzeria è la somma di χ·x su metà luce:  f = ∫ χ(x)·x·dx,  da 0 a L/2. A lungo termine:</p>
+${table(['x [m]', 'M rara [kNm]', 'M q. perm. [kNm]', 'fessurata', 'ζ', 'χ<sub>1</sub>', 'χ<sub>2</sub>', 'χ [10⁻³ 1/m]', 'χ·x [10⁻³]'], half.map((x) => { const e = D1.end.at(x), g = D1.rare.at(x); return [F(x / 1e3, 1), km(g.m, 1), km(e.m, 1), e.open ? 'sì' : 'no', F(e.z, 3), cu(e.k1), cu(e.k2), cu(e.k), F(e.k * 1e6 * (x / 1e3), 3)]; }))}
+${f(`Simpson, sei strisce da 0,5 m:  f = 0,5/3·(${simp.map((k, i) => `${k > 1 ? `${k}·` : ''}${F(D1.end.at(half[i]).k * 1e6 * (half[i] / 1e3), 3)}`).join(' + ')}) = ${F(coarse, 1)} mm`, `strisce di 0,1 mm:  f = <b>${F(D1.end.v, 2)} mm</b> a lungo termine;   subito ${F(D1.now.v, 2)} mm`)}
+<p>Le sei strisce bastano per controllare l'ordine di grandezza: non vedono il punto esatto in cui cominciano le fessure.</p>
+<h3>Passo 5. Limiti</h3>
+<p>I tramezzi soffrono solo la freccia che arriva dopo di loro. Si toglie quella immediata di peso proprio e g_{1}, p = ${F(D1.p.first, 2)} kN/m: ${F(D1.first.v, 2)} mm. La viscosità maturata prima non si toglie, a favore di sicurezza. Le tensioni si calcolano come nella parte 7, con n = 15.</p>
+${table(['Controllo', 'Valore', 'Limite', 'Riferimento', 'Esito'], [['Freccia a lungo termine', `${F(D1.end.v, 1)} mm`, '6000/250 = 24,0 mm', 'C4.1.2.2.2', ok(D1.end.v, 24)], ['Freccia dopo i tramezzi, se ci sono', `${F(D1.end.v, 2)} − ${F(D1.first.v, 2)} = ${F(D1.after, 2)} mm`, '6000/500 = 12,0 mm', 'C4.1.2.2.2', ok(D1.after, 12)], ['Acciaio, rara', `${F(D1.ss, 1)} MPa`, '0,8·450 = 360,0 MPa', 'NTC [4.1.17]', ok(D1.ss, 360)]])}
+<p>L'ultimo controllo serve perché tutto il conto è elastico: se l'acciaio supera il limite la freccia vera è più grande di quella calcolata.</p>
+<h3>Passo 6. La stessa trave con due incastri</h3>
+<p>È l'esempio del programma: g_{1} = 12, g_{2} = 9, q = 17 kN/m, quindi rara ${F(D2.p.rare, 2)} e quasi permanente ${F(D2.p.qp, 2)} kN/m. Il momento d'incastro X non si ricava dal solo equilibrio: è quello che lascia l'estremo senza rotazione, e dipende da dove la trave è fessurata.</p>
+${f(`M(x) = X + p·x·(L − x)/2,      X si cerca per tentativi finché   ∫ χ(x)·dx = 0   da 0 a L/2`, `f = −∫ χ(x)·(L/2 − x)·dx   da 0 a L/2`)}
+${table(['', 'X [kNm]', '−p·L²/12, senza fessure', 'M in mezzeria [kNm]', 'freccia [mm]'], [['Rara, apre le fessure', D2.rare, 0], ['Quasi permanente, subito', D2.now, 1], ['Quasi permanente, lungo termine', D2.end, 1]].map(([t, q, w]) => [t, `<b>${km(q.X)}</b>`, km((-q.load * 36e6) / 12), km(q.mid), w ? `<b>${F(q.v, 2)}</b>` : '–']))}
+<div class="mid" style="width:78%;margin:0 auto">${chart(cmp.Y[1], 760, 400)}</div>
+<p>Freccia ${F(D2.end.v, 1)} ≤ 24,0 mm; dopo i tramezzi ${F(D2.after, 1)} ≤ 12,0 mm; acciaio in combinazione rara, all'incastro, ${F(D2.ss, 0)} ≤ 360 MPa: verificato.</p>
+<p><b>Che cosa non comprende.</b> Il carico è uniforme su tutta la luce e le barre sono le stesse da un estremo all'altro. Non ci sono carichi concentrati, controfreccia e vibrazioni. L'incastro perfetto è raro: se il nodo ruota la freccia è maggiore. Per lo sbalzo il limite è riferito alla sua lunghezza; una spunta usa il doppio.</p>`;
+
+const s11 = `<h2>11. Scelte di calcolo, limiti e avvertenza</h2>
 <p>Un altro programma può dare numeri un po' diversi senza che uno dei due sbagli. Di solito dipende da queste scelte.</p>
 <ul><li><b>Area delle barre</b> tolta dal calcestruzzo compresso, allo SLU. Senza toglierla M_{Rd} sale leggermente.</li><li><b>Modulo dell'acciaio:</b> 200000 MPa allo SLU, 210000 MPa in esercizio.</li><li><b>n = 15</b> per le tensioni; E_{s}/E_{cm} = ${F(M.ne, 2)} per la formazione delle fessure e per ε_{sm}.</li><li><b>Soglia di fessurazione:</b> f_{ctm}/1,2 per le fessure, f_{ctm} per la curvatura.</li><li><b>Copriferro netto</b> misurato fino alla staffa: chi chiede il centro della barra deve scrivere 52 mm, non 35.</li></ul>
 <h3>Che cosa questo documento non copre</h3>
-<ul><li><b>In via di sviluppo, quindi non verificati dal programma:</b> taglio e torsione, freccia, snellezza ed effetti del secondo ordine, zone sismiche e gerarchia delle resistenze, confinamento con le staffe, strutture esistenti, precompressione.</li><li><b>«Progetta armatura»:</b> prova molte disposizioni di barre e ricontrolla ognuna con questi stessi conti.</li><li><b>Altre forme di sezione:</b> ipotesi e materiali sono gli stessi, cambia la geometria.</li><li><b>Altri materiali e ambienti:</b> cambiano i numeri di partenza, non i passaggi. Oltre C50/60 cambiano anche le deformazioni limite del calcestruzzo.</li></ul>
+<ul><li><b>In via di sviluppo, quindi non verificati dal programma:</b> torsione, snellezza ed effetti del secondo ordine, zone sismiche e gerarchia delle resistenze, confinamento con le staffe, strutture esistenti, precompressione.</li><li><b>«Progetta armatura»:</b> prova molte disposizioni di barre e ricontrolla ognuna con questi stessi conti.</li><li><b>Altre forme di sezione:</b> ipotesi e materiali sono gli stessi, cambia la geometria.</li><li><b>Altri materiali e ambienti:</b> cambiano i numeri di partenza, non i passaggi. Oltre C50/60 cambiano anche le deformazioni limite del calcestruzzo.</li></ul>
 <div class="box"><b>Avvertenza.</b>${NOTICE.map(([a, b]) => `<p><b>${a}.</b> ${b}</p>`).join('')}</div>
 <p>MConcrete è un progetto indipendente. NTC 2018: D.M. 17 gennaio 2018. Circolare: C.S.LL.PP. n. 7 del 21 gennaio 2019. I valori della UNI EN 1992-1-1 sono indicati dove le NTC rimandano a norme di comprovata validità.</p>`;
 
 const groups = [...new Set(cmp.rows.map((q) => q[0]))], err = (a, b) => Math.abs(a / b - 1) * 100, worst = Math.max(...cmp.rows.map((q) => err(q[2], q[3])));
-const s10 = `<h2 class="pg">10. Conti a mano e programma a confronto</h2>
+const s12 = `<h2 class="pg">12. Conti a mano e programma a confronto</h2>
 <p>La colonna «A mano» viene dalle formule di questo documento. La colonna «MConcrete» è il risultato del programma, versione ${V}, sugli stessi dati. Sono due calcoli scritti separatamente: quello a mano non usa il motore del programma. Lo scarto più grande sulle ${cmp.rows.length} grandezze è ${worst < 0.001 ? 'minore dello 0,001%' : `${F(worst, 3)}%`}.</p>
-<div class="duo cmp">${[[groups[0], groups[1]], [groups[2], groups[3]]].map((g) => `<div>${g.map((k) => `<h3>${k}</h3>${table(['Grandezza', 'A mano', 'MConcrete', ''], cmp.rows.filter((q) => q[0] === k).map((q) => [q[1], F(q[2], q[5]), F(q[3], q[5]), q[4]]))}`).join('')}</div>`).join('')}</div>
+${[[[groups[0], groups[1]], [groups[2], groups[3]]], [[groups[6]], [groups[4], groups[5]]]].map((pair) => `<div class="duo cmp">${pair.map((g) => `<div>${g.map((k) => `<h3>${k}</h3>${table(['Grandezza', 'A mano', 'MConcrete', ''], cmp.rows.filter((q) => q[0] === k).map((q) => [q[1], F(q[2], q[5]), F(q[3], q[5]), q[4]]))}`).join('')}</div>`).join('')}</div>`).join('')}
 <p>Il confronto è anche una prova automatica del progetto: se una versione futura cambia uno di questi numeri, la prova fallisce.</p>`;
 
 const css = `@page{size:A4;margin:14mm 16mm 16mm;@bottom-right{content:counter(page);font:9pt "Segoe UI";color:#666}@bottom-left{content:"MConcrete ${V} – Calcoli svolti";font:9pt "Segoe UI";color:#666}}
@@ -222,5 +296,5 @@ sub,sup{font-size:70%;line-height:0}table{width:100%;border-collapse:collapse;ma
 // numeri da cinque cifre in su con il punto delle migliaia, e niente a capo fra numero, unita' e segno di uguale
 const plain = (t) => t.split(/(<div class="f">[\s\S]*?<\/div>|<svg[\s\S]*?<\/svg>)/).map((q) => (q.startsWith('<svg') ? q : (q.startsWith('<div class="f"') ? q : q.replace(/ (=|≤|≥) /g, '\u00a0$1\u00a0')).replace(/(\d) (mm|cm|MPa|kNm|kN|1\/m)/g, '$1\u00a0$2').replace(/(?<![\d.,\w])\d{5,7}(?!\d|\w)/g, (v) => F(+v, 0)))).join('');
 const mark = (t) => plain(t).replace(/_\{([^}]*)\}/g, '<sub>$1</sub>').replace(/\^\{([^}]*)\}/g, '<sup>$1</sup>');
-fs.writeFileSync(path.join(here, 'calcoli.html'), `<!DOCTYPE html>\n<!-- Scritto da calcoli.mjs: non modificare a mano. PDF: msedge --headless=new --no-pdf-header-footer --print-to-pdf="Calcoli svolti MConcrete.pdf" calcoli.html -->\n<html lang="it"><head><meta charset="utf-8"><title>Calcoli svolti da MConcrete ${V}</title><style>${css}</style></head><body>\n${mark([head, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10].join('\n'))}\n</body></html>\n`);
+fs.writeFileSync(path.join(here, 'calcoli.html'), `<!DOCTYPE html>\n<!-- Scritto da calcoli.mjs: non modificare a mano. PDF: msedge --headless=new --no-pdf-header-footer --print-to-pdf="Calcoli svolti MConcrete.pdf" calcoli.html -->\n<html lang="it"><head><meta charset="utf-8"><title>Calcoli svolti da MConcrete ${V}</title><style>${css}</style></head><body>\n${mark([head, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12].join('\n'))}\n</body></html>\n`);
 console.log('calcoli.html scritto, scarto massimo', worst.toExponential(1) + '%');

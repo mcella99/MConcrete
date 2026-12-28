@@ -1,17 +1,20 @@
 // Colonna dei dati: forma, armature, staffe, materiali, elemento, criteri di calcolo, cavi.
 
 import { h, rich } from './vdom.js';
-import { S, section, result, update, setPrefs, part } from './store.js';
+import { S, section, result, update, setPrefs, part, act } from './store.js';
 import { btn, seg, select, num, row, len, lenRow, lenUnit, unitOf, stressRow, check, panel, set, menu, icon, cx } from './controls.js';
 import { grid, pasteInto, numericRows } from './grid.js';
 import { startLoads } from './loads.js';
-import { SHAPES, barModes, BAR_MODE_LABEL, changeShape, setConcreteClass, setSteelGrade, describeShape, sectionContours, shapeErrors, materialsOf, KINDS, kindOf, setKind, leftOut, todo, unfinished, blankShape, halfLayer } from '../app/model.js';
+import { SHAPES, barModes, BAR_MODE_LABEL, changeShape, setConcreteClass, setSteelGrade, describeShape, sectionContours, shapeErrors, materialsOf, KINDS, kindOf, setKind, leftOut, todo, unfinished, blankShape, halfLayer, newDeflection } from '../app/model.js';
 import { CONCRETE_CLASSES, STEEL_GRADES, BAR_DIAMETERS, CREEP_T, barArea } from '../engine/materials.js';
-import { layerBars, toFreeBars } from '../app/rebar.js';
+import { layerBars, toFreeBars, innerTies, lowSide } from '../app/rebar.js';
 import { leftOutText } from '../app/analysis.js';
-import { LOCK, LOCKED, SOON, isExisting, isSeismic, scoped } from '../app/scope.js';
+import { creepText, lackTies, perMetre, valueText } from '../app/explain.js';
+import { CONCRETE_WEIGHT, ENDS, canDeflect, deflectionTodo } from '../app/deflection.js';
+import { ELEMENTS, LOCK, LOCKED, SOON, isExisting, isSeismic, scoped } from '../app/scope.js';
 import { fmt, plain } from '../app/format.js';
-import { UNIT, fS } from '../app/units.js';
+import { UNIT, fF, fS } from '../app/units.js';
+import { hasRuns, newRuns, runNames, runsOf } from '../app/runs.js';
 import { openMaterials, openDxfPicker } from './dialogs.js';
 
 const PH = BAR_DIAMETERS.map((d) => [d, String(d)]);
@@ -25,7 +28,7 @@ const ask = (id, v) => (v === null ? cx('q-' + id, next === id && 'need') : '');
 /** Porta al primo dato da scrivere di un passo: apre il riquadro e mette il cursore nella casella. */
 export function goTo(id, tries = 12) {
   if (id === 'loads') { startLoads(); return; }
-  const p = id === 'cover' ? 'bars' : id, box = `[data-panel="${p}"] `;
+  const p = { cover: 'bars', len: part() === 'sle' ? 'defl' : 'member' }[id] || id, box = `[data-panel="${p}"] `;
   if (!S.prefs.panels[p]) setPrefs((q) => { q.panels[p] = true; });
   const el = document.querySelector(`${box}.q-${id}`) || (tries <= 0 ? document.querySelector(id === 'cover' ? `${box}.cov` : `${box}.panel-b input, ${box}.panel-b select`) : null);
   if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus(); } else if (tries > 0) setTimeout(() => goTo(id, tries - 1), 25);
@@ -140,14 +143,12 @@ export function freeCols() {
 
 function barsPanel(s, R) {
   const b = s.bars, modes = barModes(s.shape.type), As = R && R.reb ? R.reb.As : 0, rho = R && R.props && R.props.A ? (As / R.props.A) * 100 : 0;
-  const pr = b.perimeter, u = unitOf();
+  const u = unitOf();
   return panel('bars', 'Armature', As > 0 ? `${cm2(As)} cm^{2}${rho ? `, ρ ${fmt(rho, 2)}%` : ''}` : todo(s).some((q) => q.id === 'bars' || q.id === 'cover') ? 'da scrivere' : 'nessuna',
     s.opts.onlyBars ? null : seg(b.mode, modes.map((m) => [m, BAR_MODE_LABEL[m]]), setMode, { cls: 'fill', title: 'Disposizione delle barre' }),
     b.mode === 'layers' ? [h('div', { class: 'layers' }, h('div', { class: 'lh' }, h('span', null, 'Strato'), h('span', null, 'n'), h('span', null, ''), h('span', null, 'φ'), h('span', null, rich('A_{s} [cm^{2}]'))), b.layers.map((l, i) => layerRow(l, i, s))),
       btn('Aggiungi strato', (e) => menu(e.currentTarget, POS.map(([k, t]) => ({ label: t, on: () => update((q) => { const ref = q.bars.layers.find((l) => l.pos === k) || q.bars.layers[0]; q.bars.layers.push(!q.bars.layers.some((l) => l.As > 0 || l.n > 0) ? { pos: k, n: null, phi: null, ...(k === 'y' ? { y: null } : {}), ...(q.shape.type === 'dt' && k !== 'side' ? { zone: 'ala' } : {}) } : k === 'side' ? { pos: k, n: 1, phi: 12 } : { pos: k, n: 2, phi: (ref && ref.phi) || 16, ...(k === 'y' ? { y: Math.round((q.shape.h || 500) / 2) } : {}), ...(q.shape.type === 'dt' ? { zone: 'ala' } : {}) }); }) }))), { icon: 'plus', quiet: true })] : null,
-    b.mode === 'perimeter' ? [
-      row('Barre su ogni lato b', num(pr.nb, set('bars.perimeter.nb'), { int: true, min: 2, max: 30, step: 1, cls: ask('bars', pr.nb) }), { title: 'Compresi gli spigoli', key: 'nb' }), row('Barre su ogni lato h', num(pr.nh, set('bars.perimeter.nh'), { int: true, min: 2, max: 30, step: 1, cls: ask('bars', pr.nh) }), { title: 'Compresi gli spigoli', key: 'nh' }),
-      h('div', { class: 'row3', key: 'fi' }, [['phiC', 'Spigoli'], ['phiB', 'Lato b'], ['phiH', 'Lato h']].map(([k, t]) => h('label', null, h('span', null, t), phiSelect(pr[k], set('bars.perimeter.' + k), { label: 'φ ' + t, cls: (k === 'phiB' && pr.nb === 2) || (k === 'phiH' && pr.nh === 2) ? '' : ask('bars', pr[k]) }))))] : null,
+    b.mode === 'perimeter' ? sideRows(b.perimeter) : null,
     b.mode === 'ring' ? [row('Numero di barre', num(b.ring.n, set('bars.ring.n'), { int: true, min: 1, max: 80, step: 1, cls: ask('bars', b.ring.n) }), { key: 'n' }), row('Diametro', phiSelect(b.ring.phi, set('bars.ring.phi'), { cls: ask('bars', b.ring.phi) }), { sym: 'φ', unit: 'mm', key: 'f' }),
       lenRow('Distanza bordo–baricentro', b.ring.dc, set('bars.ring.dc'), { empty: null, hint: 'Se vuoto si ricava da copriferro, staffa e diametro.', key: 'dc' })] : null,
     b.mode === 'contour' ? [row('Diametro', phiSelect(b.contour.phi, set('bars.contour.phi'), { cls: ask('bars', b.contour.phi) }), { sym: 'φ', unit: 'mm', key: 'f' }), lenRow('Passo massimo', b.contour.step, set('bars.contour.step'), { min: 20, key: 's', cls: ask('bars', b.contour.step) })] : null,
@@ -158,16 +159,61 @@ function barsPanel(s, R) {
     s.opts.onlyBars ? null : lenRow('Copriferro netto', s.cover, set('cover'), { sym: 'c', hint: 'Distanza fra la superficie e la staffa', step: S.p.units === 'cm' ? 0.5 : 5, key: 'cov', cls: cx('cov', ask('cover', s.cover)) }));
 }
 
+/** Barre sui quattro lati: una colonna per lato. Sopra e sotto partono uguali; tolta la spunta hanno numero, spigoli e diametri propri. */
+function sideRows(p) {
+  const P = 'bars.perimeter.', low = P + 'low.', q = p.low;
+  const top = { n: [p.nb, P + 'nb'], c: [p.phiC, P + 'phiC'], i: [p.phiB, P + 'phiB'], two: p.nb === 2 }, side = { n: [p.nh, P + 'nh'], c: null, i: [p.phiH, P + 'phiH'], two: p.nh === 2 };
+  const cols = q ? [['Sopra', top, 'Lato superiore'], ['Sotto', { n: [q.n, low + 'n'], c: [q.phiC, low + 'phiC'], i: [q.phiB, low + 'phiB'], two: q.n === 2 }, 'Lato inferiore'], ['Fianchi', side, 'I due lati verticali, uguali fra loro']] : [['Sopra e sotto', top, 'Lati superiore e inferiore, uguali fra loro'], ['Fianchi', side, 'I due lati verticali, uguali fra loro']];
+  const line = (t, u, title, f) => h('tr', { key: t, title }, h('th', null, t, u ? h('small', null, u) : null), cols.map(([name, c]) => h('td', { key: name }, f(c, `${t}, ${name.toLowerCase()}`))));
+  return [h('table', { class: cx('runs sides', q && 'three'), key: 'sd' }, h('thead', null, h('tr', null, h('th', null, ''), cols.map(([t, , title]) => h('th', { key: t, class: 'end', title }, t)))), h('tbody', null,
+    line('Barre', 'per lato', 'Quante barre su ogni lato, compresi gli spigoli', (c, l) => num(c.n[0], set(c.n[1]), { int: true, min: 2, max: 30, step: 1, label: l, cls: ask('bars', c.n[0]) })),
+    line('Spigoli', 'φ', 'Diametro delle barre d’angolo', (c, l) => (c.c ? phiSelect(c.c[0], set(c.c[1]), { label: l, cls: ask('bars', c.c[0]) }) : h('output', { title: 'Sono quelli di sopra e di sotto' }, '–'))),
+    line('Interne', 'φ', 'Diametro delle barre fra uno spigolo e l’altro', (c, l) => (c.two ? h('output', { title: 'Ci sono solo gli spigoli' }, '–') : phiSelect(c.i[0], set(c.i[1]), { label: l, cls: ask('bars', c.i[0]) }))))),
+    check('Sopra e sotto uguali', !q, (v) => update((s) => { const o = s.bars.perimeter; o.low = v ? null : { ...lowSide(o) }; }), { key: 'lw', title: 'Togli la spunta per ferri diversi sopra e sotto, spigoli compresi: per esempio 4φ24 sopra e 5φ20 sotto' })];
+}
+
 // ---------------------------------------------------------------- staffe
 
+/** Tratti dove servono le staffe e non ci sono: la casella del diametro va in evidenza. */
+const lacking = () => { const R = part() === 'ele' ? result() : null; return R && !(R.todo && R.todo.length) ? lackTies(R).map((r) => r.key) : []; };
+
 function stirrupPanel(s) {
-  const st = s.stirrups, seis = isSeismic(s), g = s.shape, round = g.type === 'circ' || g.type === 'regpoly', per = s.bars.mode === 'perimeter', on = st.phi > 0, stp = S.p.units === 'cm' ? 1 : 10;
-  const ps = (v) => (v === null ? '…' : plain(v / unitOf().k, 1)), sum = on ? `φ${st.phi}/${ps(st.s)}${seis ? ` · φ${st.phi}/${ps(st.sc)}` : ''}` : st.phi === null ? 'non inserite' : 'nessuna';
+  const lack = lacking(), miss = lack.length > 0;
+  const st = s.stirrups, seis = isSeismic(s), g = s.shape, round = g.type === 'circ' || g.type === 'regpoly', per = s.bars.mode === 'perimeter', on = st.phi > 0, stp = S.p.units === 'cm' ? 1 : 10, runsOn = part() === 'ele' && hasRuns(s) && !seis;
+  const ps = (v) => (v === null ? '…' : plain(v / unitOf().k, 1)), sum = hasRuns(s) ? runsOf(s).filter((q) => q.phi > 0).map((q) => `φ${q.phi}/${ps(q.s)}`).join(' · ') : on ? `φ${st.phi}/${ps(st.s)}${seis ? ` · φ${st.phi}/${ps(st.sc)}` : ''}` : miss ? 'servono, da inserire' : st.phi === null ? 'non inserite' : 'nessuna';
   return s.opts.onlyBars ? null : panel('stirrups', 'Staffe', sum,
-    row('Diametro', phiSelect(st.phi, set('stirrups.phi'), { none: true }), { sym: 'φ', unit: 'mm', key: 'f' }),
-    on ? [lenRow(seis ? 'Passo fuori dalle zone critiche' : 'Passo', st.s, set('stirrups.s'), { sym: 's', step: stp, key: 's', cls: ask('stirrups', st.s) }), seis ? lenRow('Passo in zona dissipativa', st.sc, set('stirrups.sc'), { sym: 's_{c}', step: stp, key: 'sc', cls: ask('stirrups', st.sc) }) : null,
+    miss ? h('p', { class: 'want-t', key: 'wt' }, icon('warn', 14), h('span', null, 'Il calcestruzzo da solo non porta il taglio: scrivi qui le staffe.')) : null,
+    runsOn ? null : row('Diametro', phiSelect(st.phi, set('stirrups.phi'), { none: true, cls: cx(ask('stirrups', st.phi), miss && 'q-stirrups want') }), { sym: 'φ', unit: 'mm', key: 'f' }),
+    runsOn ? runRows(s, stp) : on ? [lenRow(seis ? 'Passo fuori dalle zone critiche' : 'Passo', st.s, set('stirrups.s'), { sym: 's', step: stp, key: 's', cls: ask('stirrups', st.s) }), seis ? lenRow('Passo in zona dissipativa', st.sc, set('stirrups.sc'), { sym: 's_{c}', step: stp, key: 'sc', cls: ask('stirrups', st.sc) }) : null,
+      part() !== 'ele' && hasRuns(s) ? h('p', { class: 'hint', key: 'rh' }, 'Staffe a tratti: questi sono i dati del tratto centrale. Gli estremi si scrivono nella parte «Elementi».') : null,
       round ? (g.type === 'circ' ? check('A spirale', st.spiral, set('stirrups.spiral'), { key: 'sp' }) : null) : per ? [row('Legature sulle barre del lato b', num(st.tiesB, set('stirrups.tiesB'), { int: true, min: 0, max: 28, step: 1 }), { key: 'tb' }), row('Legature sulle barre del lato h', num(st.tiesH, set('stirrups.tiesH'), { int: true, min: 0, max: 28, step: 1 }), { key: 'th' })]
-        : [row('Bracci verticali', num(st.legsY, set('stirrups.legsY'), { int: true, min: 2, max: 20, step: 1 }), { key: 'ly' }), row('Bracci orizzontali', num(st.legsX, set('stirrups.legsX'), { int: true, min: 2, max: 20, step: 1 }), { key: 'lx' })]] : h('p', { class: 'hint' }, LOCK.shear ? 'Facoltative: alla flessione servono solo per mettere le barre al loro posto, dentro la staffa.' : 'Senza staffe il taglio si verifica con la sola resistenza del calcestruzzo.'));
+        : [row('Bracci verticali', num(st.legsY, set('stirrups.legsY'), { int: true, min: 2, max: 20, step: 1 }), { key: 'ly' }), row('Bracci orizzontali', num(st.legsX, set('stirrups.legsX'), { int: true, min: 2, max: 20, step: 1 }), { key: 'lx' })], hasRuns(s) && runsOn ? null : innerRow(s), part() === 'ele' && !seis ? runRows(s, stp) : null] : h('p', { class: 'hint' }, part() !== 'ele' ? 'Facoltative: alla flessione servono solo per mettere le barre al loro posto, dentro la staffa.' : miss ? 'Scegli il diametro: poi compaiono passo, bracci e tratti. Oppure premi «Inserisci le staffe» nei risultati.' : `Il taglio si verifica prima con il solo calcestruzzo: se non basta, qui lo vedi evidenziato e inserisci le staffe. ${s.opts.plate && s.member.type === 'trave' ? 'Con «Elemento a piastra» le staffe minime non sono richieste.' : 'Travi e pilastri vogliono comunque le staffe minime delle NTC.'}`));
+}
+
+/** Bracci oltre i due della staffa esterna: staffe chiuse interne o ganci. Una scelta sola per tutto l'elemento. */
+function innerRow(s) {
+  const per = s.bars.mode === 'perimeter', p = s.bars.perimeter, list = part() === 'ele' && hasRuns(s) && !isSeismic(s) ? runsOf(s) : [s.stirrups];
+  if (['circ', 'regpoly', 'box'].includes(s.shape.type)) return null;
+  const most = Math.max(...list.filter((r) => r.phi > 0).flatMap((r) => (per ? [Math.min(r.tiesB || 0, Math.max(p.nb, lowSide(p).n) - 2), Math.min(r.tiesH || 0, p.nh - 2)] : [(r.legsY || 2) - 2, (r.legsX || 2) - 2])), 0);
+  if (most < 1) return null;
+  if (most === 1) return h('p', { class: 'hint', key: 'in' }, per ? 'Una sola legatura è un gancio. Da due in su puoi scegliere anche la doppia staffa.' : 'Il terzo braccio è un gancio. Da quattro bracci puoi scegliere anche la doppia staffa.');
+  return [h('div', { class: 'pick', key: 'in' }, h('span', { class: 'lab' }, per ? 'Legature' : 'Bracci interni'), seg(innerTies(s), [['staffa', 'Doppia staffa', 'Staffe chiuse dentro quella esterna, due bracci alla volta; se sono dispari quello di mezzo è un gancio'], ['ganci', 'Ganci', 'Un ferro dritto con un uncino a ogni estremo, uno per braccio']], set('stirrups.inner'), { cls: 'fill', title: 'Bracci interni delle staffe' }))];
+}
+
+/** Staffe diverse agli estremi e al centro: una colonna per tratto. Il centro usa i dati di s.stirrups. */
+function runRows(s, stp) {
+  const lack = lacking(), st = s.stirrups, r = st.runs, g = s.shape, n = runNames(s), round = g.type === 'circ' || g.type === 'regpoly', per = s.bars.mode === 'perimeter', col = s.member.type === 'pilastro';
+  const box = check(col ? 'Staffe più fitte al piede e in testa' : 'Staffe più fitte agli estremi', !!r, (v) => update((q) => { q.stirrups.runs = v ? newRuns(q.stirrups) : null; if (!v) for (const l of q.loads) delete l.at; }), { key: 'rn', title: 'Divide l’elemento in tre tratti, ognuno con lunghezza, diametro, passo e bracci propri' });
+  if (!r) return box;
+  const list = r.same ? [['a', n.e], ['c', n.c]] : [['a', n.a], ['c', n.c], ['b', n.b]], mid = runsOf(s).find((q) => q.key === 'c').len, short = (t) => t.replace(/^Estremo /, '').replace(/^./, (c) => c.toUpperCase());
+  const at = (k) => (k === 'c' ? st : r[k]), put = (k, f) => set(k === 'c' ? `stirrups.${f}` : `stirrups.runs.${k}.${f}`), line = (t, u, f) => h('tr', { key: t }, h('th', null, rich(t), u ? h('small', null, u) : null), list.map(([k, name]) => h('td', { key: k }, f(k, `${t}, ${name.toLowerCase()}`))));
+  const count = (f, t, min, max) => line(t, '', (k, l) => num(at(k)[f], put(k, f), { int: true, min, max, step: 1, label: l }));
+  return [box, h('table', { class: cx('runs', !r.same && 'three'), key: 'rt' }, h('thead', null, h('tr', null, h('th', null, ''), list.map(([k, t]) => h('th', { key: k, class: k === 'c' ? 'mid' : 'end' }, short(t))))), h('tbody', null,
+    line('Lunghezza', 'm', (k, l) => (k === 'c' ? h('output', { title: 'Quello che resta fra i due estremi' }, mid > 0 ? fmt(mid / 1000, 2) : '–') : num(r[k].len, put(k, 'len'), { k: 1000, dec: 2, min: 10, step: 0.1, label: l, cls: ask('stirrups', r[k].len) }))),
+    line('Diametro', 'mm', (k, l) => phiSelect(at(k).phi, put(k, 'phi'), { none: true, label: l, cls: cx(ask('stirrups', at(k).phi), lack.includes(k === 'a' && r.same ? 'e' : k) && 'q-stirrups want') })),
+    line('Passo', lenUnit(), (k, l) => len(at(k).s, put(k, 's'), { step: stp, label: l, cls: ask('stirrups', at(k).s) })),
+    round ? null : per ? [count('tiesB', 'Legature lato b', 0, 28), count('tiesH', 'Legature lato h', 0, 28)] : [count('legsY', 'Bracci verticali', 2, 20), count('legsX', 'Bracci orizzontali', 2, 20)])), innerRow(s),
+    check(col ? 'Piede e testa uguali' : 'Estremi uguali', r.same, (v) => update((q) => { const o = q.stirrups.runs; o.same = v; if (!v) o.b = { ...o.a }; for (const l of q.loads) if (v ? /^[ab]$/.test(l.at) : l.at === 'e') { if (v) l.at = 'e'; else delete l.at; } }), { key: 'rs' })];
 }
 
 // ---------------------------------------------------------------- materiali
@@ -216,8 +262,10 @@ function memberPanel(s, R) {
   const m = s.member, col = m.type === 'pilastro', beam = m.type === 'trave', seis = isSeismic(s), mt = (k) => (v) => set('member.' + k)(v == null ? v : v), mm = { k: 1000, dec: 2, min: 0, step: 0.1 };
   const T = { trave: 'trave', pilastro: 'pilastro', generica: 'solo sezione' }, D = { statico: 'non sismica', ND: 'non dissipativa', B: 'CD"B"', A: 'CD"A"' };
   if (s.opts.onlyBars) return null;
-  return panel('member', 'Elemento', T[m.type] + (m.type === 'generica' || LOCK.seismic ? '' : ', ' + D[m.cd]),
+  const ele = part() === 'ele';
+  return panel('member', 'Elemento', T[m.type] + (ele && m.len > 0 ? `, L ${fmt(m.len / 1000, 2)} m` : '') + (m.type === 'generica' || LOCK.seismic ? '' : ', ' + D[m.cd]),
     seg(m.type, [['trave', 'Trave'], ['pilastro', 'Pilastro'], ['generica', 'Solo sezione']], set('member.type'), { cls: 'fill', title: 'Tipo di elemento' }),
+    ele ? row(col ? 'Altezza del pilastro' : beam ? 'Lunghezza della trave' : 'Lunghezza', num(m.len, mt('len'), { ...mm, min: 100, cls: ask('len', m.len) }), { sym: 'L', unit: 'm', key: 'len', title: `Lunghezza netta, fra i fili degli appoggi: su questa si distribuiscono le staffe.${beam ? ' È la stessa della freccia, nella parte SLE.' : ''}` }) : null,
     h('p', { class: 'hint' }, { trave: 'Controlla i limiti normativi delle travi. La resistenza calcolata non cambia.', pilastro: 'Controlla i limiti normativi dei pilastri e applica l’eccentricità minima al momento sollecitante. La resistenza calcolata non cambia.', generica: 'Resistenza della sezione senza il controllo dei limiti normativi.' }[m.type]),
     LOCK.seismic ? null : row('Comportamento sismico', select(m.cd, [['statico', 'Non sismica'], ['ND', 'Non dissipativo'], ['B', 'Dissipativo, CD"B"'], ['A', 'Dissipativo, CD"A"']], set('member.cd'), { label: 'Comportamento sismico' }), { key: 'cd', title: 'Con il comportamento non dissipativo la resistenza delle combinazioni SLV è quella al limite elastico (par. 7.4.1).' }),
     seis && m.type !== 'generica' ? [
@@ -228,6 +276,34 @@ function memberPanel(s, R) {
     beam || (LOCK.slender && !col) ? null : [
       row(LOCK.slender ? 'Altezza libera di inflessione' : 'Lunghezza libera', h('span', { class: 'two' }, num(m.L0x, mt('L0x'), { ...mm, label: 'l0 attorno a x' }), num(m.L0y, mt('L0y'), { ...mm, label: 'l0 attorno a y' })), { sym: 'l_{0x}, l_{0y}', unit: 'm', key: 'L0', title: LOCK.slender ? 'Attorno a x e a y. Serve per l’eccentricità minima dei pilastri compressi: l0/200 e almeno 20 mm (par. 4.1.2.3.4.2)' : 'Lunghezze libere di inflessione attorno a x e a y; zero = snellezza trascurata' }),
       !LOCK.slender && (m.L0x > 0 || m.L0y > 0) ? [row('Secondo ordine', select(m.second, [['curvatura', 'Curvatura nominale'], ['colonna', 'Colonna modello'], ['no', 'Solo controllo di λ']], set('member.second')), { key: 'se' }), m.second === 'curvatura' ? row('Viscosità efficace', num(m.phiEf, set('member.phiEf'), { min: 0, max: 5, step: 0.1 }), { sym: 'φ_{ef}', key: 'ph' }) : null] : null]);
+}
+
+// ---------------------------------------------------------------- freccia
+
+/** Usi piu' comuni e coefficiente ψ2, Tab. 2.5.I. */
+const USES = [['0.3', 'Abitazioni, uffici'], ['0.6', 'Negozi, scuole, auto'], ['0.8', 'Magazzini, archivi'], ['0', 'Copertura, vento, neve'], ['0.2', 'Neve oltre 1000 m']];
+/** Dai risultati o dalla scheda: mette la spunta e porta al primo dato da scrivere, la lunghezza o un carico. */
+act.askDeflection = () => { if (!section().member.defl) update((p) => { p.member.defl = newDeflection(); }); goTo(section().member.len === null ? 'len' : 'defl'); };
+/** Parte SLE. Carichi e vincoli della freccia: hanno senso solo per una trave, e non cambiano le sollecitazioni della tabella. */
+function deflectionPanel(s, R) {
+  if (s.opts.onlyBars || s.tendons.length) return null;
+  if (!canDeflect(s)) return panel('defl', 'Freccia', 'solo per le travi', h('p', { class: 'hint', key: 'h0' }, `La freccia si calcola per le travi${s.member.type === 'pilastro' ? ', questo è un pilastro' : ''}. Il tipo si cambia nel riquadro «Elemento», nelle altre due parti.`));
+  const d = s.member.defl, D = R && R.defl, wait = deflectionTodo(s), L = s.member.len, q = D && !D.todo ? R.all.filter((c) => c.group === 'defl' && c.id !== 'fss').reduce((b, c) => (!b || c.ratio > b.ratio ? c : b), null) : null, me = d && d.ends === 'me', f = (k) => set('member.defl.' + k);
+  const load = (k, label, sym, title) => row(label, num(d[k], f(k), { k: UNIT.kF, empty: null, min: 0, step: UNIT.dF ? 50 : 0.5, dec: UNIT.dF ? 0 : 2, cls: cx(k === 'g1' && 'q-defl', wait === 'load' && 'need') }), { sym, unit: `${UNIT.f}/m`, key: k, title });
+  return panel('defl', 'Freccia', !d ? 'non richiesta' : wait === 'len' ? 'lunghezza da scrivere' : wait ? 'carichi da scrivere' : q ? valueText(q) : '',
+    check('Verifica la freccia', !!d, (v) => update((p) => { p.member.defl = v ? newDeflection() : null; }), { key: 'on', title: 'Deformazione in esercizio: Circolare 7/2019, C4.1.2.2.2' }),
+    !d ? h('p', { class: 'hint', key: 'h0' }, 'Scrivi carico e vincoli della trave: momenti, fessure e deformata li calcola il programma.') : [
+      row('Lunghezza della trave', num(L, set('member.len'), { k: 1000, dec: 2, min: 100, step: 0.1, cls: L === null ? cx('q-len', wait === 'len' && 'need') : '' }), { sym: 'L', unit: 'm', key: 'len', title: 'Lunghezza netta, fra i fili degli appoggi: è la stessa della parte «Elementi»' }),
+      row('Vincoli', select(d.ends, ENDS, f('ends'), { label: 'Vincoli della trave' }), { key: 'en', wide: true }),
+      row(me ? 'Lunghezza dello sbalzo' : 'Luce di calcolo', num(d.span, f('span'), { k: 1000, dec: 2, min: 100, step: 0.1, empty: null, placeholder: L > 0 ? fmt(L / 1000, 2) : '' }), { unit: 'm', key: 'sp', title: 'Vuoto = la lunghezza scritta sopra. Se vuoi la distanza fra gli assi degli appoggi scrivila qui: la freccia cresce con la quarta potenza della luce' }),
+      h('h3', { class: 'sub', key: 's1' }, 'Carichi al metro, senza coefficienti'),
+      check(`Aggiungi il peso proprio${D && D.p.self ? `: ${perMetre(D.p.self)}` : ''}`, d.self, f('self'), { key: 'se', title: `Area della sezione per ${fF(CONCRETE_WEIGHT, 0)} ${UNIT.f}/m³. Se la sezione è la parte di un solaio già compresa nei carichi, togli la spunta` }),
+      load('g1', 'Permanenti strutturali', 'g_{1}', 'Per esempio il solaio portato dalla trave. Il peso della trave è a parte'), load('g2', 'Permanenti portati', 'g_{2}', 'Massetti, pavimenti, tramezzi, intonaci'), load('q', 'Variabili', 'q', 'Valore caratteristico, senza coefficienti'),
+      row('Uso', select(USES.some(([v]) => +v === d.psi) ? String(d.psi) : '', [...(USES.some(([v]) => +v === d.psi) ? [] : [['', 'Altro']]), ...USES], (v) => { if (v !== '') f('psi')(+v); }, { label: 'Uso della costruzione' }), { key: 'us', title: 'Sceglie il coefficiente ψ2 della Tab. 2.5.I. Auto fino a 30 kN; per quelle più pesanti ψ2 = 0,3' }),
+      row('Quota che resta nel tempo', num(d.psi, f('psi'), { min: 0, max: 1, step: 0.1, dec: 2 }), { sym: 'ψ_{2}', key: 'ps', title: 'Parte dei carichi variabili che conta nella combinazione quasi permanente' }),
+      check('Sopra o sotto ci sono tramezzi o finiture che si possono lesionare (L/500)', d.walls, f('walls'), { key: 'wa', title: 'Aggiunge la verifica della freccia che nasce dopo la loro costruzione: al più 1/500 della luce' }),
+      me ? check('Nel limite usa il doppio dello sbalzo', d.twice, f('twice'), { key: 'tw', title: 'Le NTC contano il doppio dello sbalzo per le mensole in acciaio e in legno; per il calcestruzzo non lo dicono. Senza la spunta il limite è più severo' }) : null,
+      h('p', { class: 'hint', key: 'h1' }, 'Servono solo per la freccia. Per tensioni e fessure scrivi le sollecitazioni di esercizio nella tabella in basso.')]);
 }
 
 // ---------------------------------------------------------------- criteri di calcolo
@@ -258,7 +334,9 @@ function servicePanel(s, R) {
     h('h3', { class: 'sub', key: 's2' }, 'Lungo termine'),
     row('Umidità dell’aria', select(String(o.rh), [['75', '75%, all’esterno'], ['55', '55%, all’interno']], (v) => set('opts.rh')(+v)), { key: 'rh' }),
     row('Età al primo carico', select(String(o.t0), CREEP_T.map((t) => [String(t), t === 60 ? '60 giorni o più' : `${t} giorni`]), (v) => set('opts.t0')(+v)), { sym: 't_{0}', key: 't0' }),
-    row('Viscosità', num(o.phiC, set('opts.phiC'), { empty: null, min: 0, max: 8, step: 0.1, placeholder: lt ? fmt(lt.phi, 2) : '' }), { sym: 'φ', key: 'fi', title: 'Vuoto = dalle tabelle 11.2.VI e 11.2.VII delle NTC' }),
+    row('Viscosità secondo', select(o.phiFrom, [['tab', 'Tabelle NTC'], ['cls', 'Classe del cls']], set('opts.phiFrom'), { disabled: o.phiC != null }), { key: 'ff', title: o.phiC != null ? 'Vale il valore di φ scritto sotto: cancellalo per scegliere' : 'Tabelle NTC = 11.2.VI e 11.2.VII, uguali per tutte le classi. Classe del cls = formula che tiene conto anche della resistenza del calcestruzzo: le NTC (11.2.10.7) ammettono valutazioni più precise delle tabelle' }),
+    row('Viscosità', num(o.phiC, set('opts.phiC'), { empty: null, min: 0, max: 8, step: 0.1, placeholder: lt ? fmt(lt.phi, 2) : '' }), { sym: 'φ', key: 'fi', title: `Vuoto = ${o.phiFrom === 'cls' ? 'dalla formula con la classe del calcestruzzo' : 'dalle tabelle 11.2.VI e 11.2.VII delle NTC'}` }),
+    lt && lt.creep ? h('p', { class: 'hint', key: 'fih' }, rich(creepText(lt))) : null,
     row('Ritiro', num(o.eshC, set('opts.eshC'), { empty: null, k: 1e-3, min: 0, max: 2e-3, step: 0.05, placeholder: lt ? fmt(lt.sh.total * 1e3, 2) : '' }), { sym: 'ε_{cs}', unit: '‰', key: 'cs', title: 'Accorciamento a tempo infinito. Vuoto = dalle tabelle 11.2.Va e 11.2.Vb delle NTC; 0 = ritiro escluso' }),
     h('h3', { class: 'sub', key: 's3' }, 'Altri dati'),
     stressRow('Acciaio in esercizio', o.EsE, set('opts.EsE'), { min: 100000, max: 220000, step: 1000, dec: 0, sym: 'E_{s}', key: 'ee', hint: '210000 MPa: è il valore che la Circolare indica per le tensioni di esercizio (C4.1.2.2.5)' }),
@@ -273,13 +351,14 @@ function calcPanel(s) {
     refRow(o),
     row('Percorso di carico', select(o.path, [['N', 'N costante'], ['e', 'Eccentricità costante']], set('opts.path')), { key: 'pa', title: 'Come crescono le sollecitazioni fino al dominio' }),
     envRow(o, 'Per il copriferro minimo'),
-    LOCK.shear ? null : row('cot θ minima e massima', h('span', { class: 'two' }, num(o.cotMin, set('opts.cotMin'), { min: 1, max: 2.5, step: 0.1 }), num(o.cotMax, set('opts.cotMax'), { min: 1, max: 2.5, step: 0.1 })), { key: 'ct' }),
+    part() !== 'ele' ? null : row('cot θ minima e massima', h('span', { class: 'two' }, num(o.cotMin, set('opts.cotMin'), { min: 1, max: 2.5, step: 0.1 }), num(o.cotMax, set('opts.cotMax'), { min: 1, max: 2.5, step: 0.1 })), { key: 'ct' }),
     row('Aggregato massimo', num(o.dg, set('opts.dg'), { min: 4, max: 60, step: 1, dec: 0 }), { sym: 'd_{g}', unit: 'mm', key: 'dg' }),
-    LOCK.shear ? null : check("Traslazione del momento per il taglio [4.1.30]", o.shift, set('opts.shift'), { key: 'sh' }), check('Controlla i limiti normativi', o.details, set('opts.details'), { key: 'de', title: 'Armature minime e massime, interferro, copriferro, staffe, dimensioni. Non cambiano la resistenza calcolata: quelli non rispettati sono elencati a parte, con il paragrafo.' }),
+    part() !== 'ele' ? null : check("Traslazione del momento per il taglio [4.1.30]", o.shift, set('opts.shift'), { key: 'sh', title: 'Aumenta il momento di V·a1, con a1 = 0,9·d·cot θ/2. Serve se i momenti scritti non sono già quelli del diagramma traslato.' }), check('Controlla i limiti normativi', o.details, set('opts.details'), { key: 'de', title: 'Armature minime e massime, interferro, copriferro, staffe, dimensioni. Non cambiano la resistenza calcolata: quelli non rispettati sono elencati a parte, con il paragrafo.' }),
     o.details ? [
       row('Vita nominale', select(String(o.life), [['50', '50 anni'], ['100', '100 anni']], (v) => set('opts.life')(+v)), { key: 'vn', title: 'Per il copriferro minimo: con 100 anni la Circolare chiede 10 mm in più' }),
       row('Tolleranza di posa', num(o.coverTol, set('opts.coverTol'), { min: 0, max: 20, step: 1, dec: 0 }), { unit: 'mm', key: 'tp', title: 'Si aggiunge al copriferro minimo: 10 mm o meno (Circolare 7/2019, C4.1.6.1.3)' }),
-      check('Elemento a piastra (soletta, parete)', o.plate, set('opts.plate'), { key: 'pi', title: 'Copriferro minimo della colonna «elementi a piastra» della Tabella C4.1.IV e nessuna staffa minima da trave' }),
+      check('Elemento a piastra (soletta, sbalzo pieno, parete)', o.plate, set('opts.plate'), { key: 'pi', title: 'Copriferro minimo della colonna «elementi a piastra» della Tabella C4.1.IV e nessuna staffa minima da trave' }),
+      o.plate ? h('p', { class: 'hint', key: 'ph' }, 'Può rientrarci anche lo sbalzo a soletta piena, per esempio un balcone. Se il solo calcestruzzo porta il taglio e i carichi si ripartiscono in senso trasversale, le staffe minime si possono omettere (NTC 4.1.2.3.5.1). Una trave a sbalzo le vuole sempre.') : null,
     ] : null,
     netRow(o),
     LOCK.onlyBars ? null : check('Solo barre, senza calcestruzzo (pali)', o.onlyBars, setOnlyBars, { key: 'ob' }));
@@ -303,7 +382,10 @@ function tendonPanel(s) {
 }
 
 export function Panels() {
-  const s = section(), R = result(), t = R && R.todo ? R.todo[0] : todo(scoped(s))[0], shut = LOCK.onlyBars && s.opts.onlyBars;
+  const s = section(), R = result(), t = R && R.todo ? R.todo[0] : todo(scoped(s, part()))[0], shut = LOCK.onlyBars && s.opts.onlyBars;
   next = t ? t.id : null;
-  return h('aside', { class: 'left', 'aria-label': 'Dati della sezione' }, shut ? panel('only', 'Solo barre', SOON, h('div', { class: 'shut' }, icon('lock', 16), h('p', null, `I gruppi di sole barre e i pali sono ${SOON}. I dati restano nel progetto.`)), btn('Passa a una sezione in calcestruzzo', () => setOnlyBars(false), { cls: 'q-only', title: 'Le barre restano; la forma è da scrivere. Si può annullare con Ctrl+Z' })) : null, kindPanel(s, R), shapePanel(s), barsPanel(s, R), stirrupPanel(s), s.opts.onlyBars ? null : matPanel(s), part() === 'sle' ? servicePanel(s, R) : [memberPanel(s, R), calcPanel(s)], tendonPanel(s), LOCKED.length ? h('section', { class: 'later', key: 'later', 'aria-label': SOON }, h('h2', null, icon('lock', 14), 'In via di sviluppo'), h('ul', null, LOCKED.map(([k, t]) => h('li', { key: k }, t)))) : null);
+  const later = part() === 'ele' ? [...ELEMENTS.map((q) => [q, q]), ...LOCKED] : LOCKED;
+  return h('aside', { class: 'left', 'aria-label': 'Dati della sezione' }, shut ? panel('only', 'Solo barre', SOON, h('div', { class: 'shut' }, icon('lock', 16), h('p', null, `I gruppi di sole barre e i pali sono ${SOON}. I dati restano nel progetto.`)), btn('Passa a una sezione in calcestruzzo', () => setOnlyBars(false), { cls: 'q-only', title: 'Le barre restano; la forma è da scrivere. Si può annullare con Ctrl+Z' })) : null,
+    // nella parte Elementi vengono prima i dati dell'elemento; la sezione e' quella delle altre parti
+    part() === 'ele' ? [memberPanel(s, R), stirrupPanel(s), kindPanel(s, R), shapePanel(s), barsPanel(s, R)] : [kindPanel(s, R), shapePanel(s), barsPanel(s, R), stirrupPanel(s)], s.opts.onlyBars ? null : matPanel(s), part() === 'sle' ? [deflectionPanel(s, R), servicePanel(s, R)] : part() === 'ele' ? calcPanel(s) : [memberPanel(s, R), calcPanel(s)], tendonPanel(s), later.length ? h('section', { class: 'later', key: 'later', 'aria-label': SOON }, h('h2', null, icon('lock', 14), 'In via di sviluppo'), h('ul', null, later.map(([k, q]) => h('li', { key: k }, q)))) : null);
 }

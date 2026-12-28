@@ -32,13 +32,14 @@ test('l’esito riguarda solo la resistenza, e i valori scritti non si perdono',
     const prima = structuredClone(s), R = verify(s);
     assert.deepEqual([...new Set(R.all.map((q) => q.group))].filter((g) => g !== 'flex' && g !== 'detail'), [], id);
     assert.deepEqual(s, prima, id); assert.equal(R.loads.length, s.loads.length, id);
-    assert.ok(R.warnings[0].startsWith('Taglio e torsione'), id);
+    // il taglio ha la sua parte e non serve un avviso; la torsione resta chiusa in tutte
+    for (const p of ['slu', 'ele']) assert.equal(verify(s, p).warnings.some((t) => t.startsWith('La torsione')), id === 'torsione', id + p);
   }
   const molto = make('trave'); molto.loads[0].Vy = 1e5;
   assert.equal(verify(molto).ratio, verify(noShear(make('trave'))).ratio);
   assert.ok(NOT_CHECKED.slu.includes('Non sono verificati')); assert.equal(LOCKED.length, 7); assert.ok(LOCKED.some(([k]) => k === 'confinement'));
-  // tre parti: la terza e' chiusa e dice che cosa conterra'
-  assert.deepEqual(PARTS.map(([k, , , shut]) => [k, !!shut]), [['slu', false], ['sle', false], ['ele', true]]); assert.equal(ELEMENTS.length, 3); assert.ok(NOT_CHECKED.sle.includes('Freccia'));
+  // tre parti aperte; quella degli elementi dice che cosa manca ancora
+  assert.deepEqual(PARTS.map(([k, , , shut]) => [k, !!shut]), [['slu', false], ['sle', false], ['ele', false]]); assert.equal(ELEMENTS.length, 2); assert.ok(NOT_CHECKED.ele.includes('torsione') && NOT_CHECKED.ele.includes('zone sismiche')); assert.ok(NOT_CHECKED.sle.includes('freccia'));
 });
 
 test('nella parte SLU le combinazioni di esercizio non hanno esito, nella parte SLE sì', () => {
@@ -80,14 +81,17 @@ test('materiali esistenti, cavi e sole barre non hanno un esito finché sono chi
 });
 
 test('modelli ed esempi usano solo ciò che la versione verifica', () => {
-  assert.deepEqual(EXAMPLES.map((t) => verify(t.make()).kind.id), ['retta', 'presso', 'deviata']);
+  assert.deepEqual(EXAMPLES.map((t) => verify(t.make()).kind.id), ['retta', 'presso', 'deviata', 'retta', 'retta', 'deviata']);
   for (const t of [...TEMPLATES, ...EXAMPLES]) {
     const s = t.make(), R = verify(s);
     assert.ok(R.ok, t.id); assert.deepEqual(R.warnings, [], t.id); assert.deepEqual(R.todo, [], t.id);
-    assert.ok(s.loads.every((l) => !l.Vy && !l.Vx && !l.T && !isShut(l)), t.id);
+    assert.ok(s.loads.every((l) => (t.part || (!l.Vy && !l.Vx)) && !l.T && !isShut(l)), t.id);
     assert.ok(!s.tendons.length && !s.opts.onlyBars && !s.concrete.existing && !s.steel.existing, t.id);
   }
   for (const t of EXAMPLES) assert.deepEqual(verify(t.make()).unmet, [], t.id);
+  // gli esempi della parte Elementi sono completi: lunghezza, tratti e taglio
+  const ele = EXAMPLES.filter((t) => t.part === 'ele'); assert.equal(ele.length, 2);
+  for (const t of ele) { const R = verify(t.make(), 'ele'); assert.ok(R.ok && R.element && R.element.runs.length === 2 && !R.element.noShear, t.id); assert.deepEqual(R.unmet, [], t.id); assert.deepEqual(R.warnings, [], t.id); }
 });
 
 test('il progetto dell’armatura cambia le barre e lascia le staffe scritte', async () => {

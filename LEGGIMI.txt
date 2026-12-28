@@ -1,5 +1,5 @@
-﻿MConcrete 1.13.0
-Verifica e progetto delle armature di sezioni in cemento armato secondo le NTC 2018
+﻿MConcrete 1.15.0
+Verifica di sezioni, travi e pilastri in cemento armato secondo le NTC 2018
 Progetto indipendente, con codice e metodo di calcolo propri
 
 
@@ -53,9 +53,9 @@ PRIMI PASSI
   Al primo avvio compare l'avvertenza: va letta e accettata una volta sola.
   Il programma parte da una sezione vuota: le misure le scrivi tu.
 
-  Sotto la barra arancione ci sono tre parti: «Sezione SLU» (resistenza), «Sezione SLE» (tensioni,
-  fessurazione, deformazione) ed «Elementi», che ha il lucchetto. La sezione si scrive una volta
-  sola e vale per tutte.
+  Sotto la barra arancione ci sono tre parti: «Sezione SLU» (resistenza), «SLE» (tensioni,
+  fessure, curvatura e freccia) ed «Elementi» (trave o pilastro in 3D: taglio e staffe).
+  La sezione si scrive una volta sola e vale per tutte.
 
   1. In alto a sinistra scegli il tipo di verifica:
      - flessione retta (trave): N = 0 e un solo momento;
@@ -67,19 +67,24 @@ PRIMI PASSI
   3. In basso scrivi le combinazioni, oppure incollale da Excel (colonne N, Mx, My).
      Si scrivono in kN e kNm o, scegliendo «kg» in alto a destra, in kg e kgm.
      In alternativa usa Incolla o importa un file .xlsx o .csv. Le combinazioni di esercizio
-     (rara, frequente, quasi permanente) si scrivono nella parte «Sezione SLE».
+     (rara, frequente, quasi permanente) si scrivono nella parte «SLE».
   4. A destra leggi l'esito. Finché mancano dati c'è l'elenco «Da completare»: un clic su
      una voce porta alla casella da riempire. Il coefficiente è la domanda divisa per la capacità:
      fino a 1 la verifica è soddisfatta. Se un limite di norma non è rispettato compare a parte,
      con valore, limite e paragrafo: la resistenza calcolata non cambia.
   5. «Progetta armatura», nella parte «Sezione SLU», cerca le barre più leggere che soddisfano
      tutte le combinazioni ultime e, se vuoi, anche le dimensioni della sezione. Le staffe restano
-     quelle che hai scritto. Tensioni e fessure si controllano poi nella parte «Sezione SLE».
-  6. «Relazione» prepara il documento da stampare o salvare in PDF.
+     quelle che hai scritto. Tensioni, fessure e freccia si controllano poi nella parte «SLE».
+  6. Per la freccia di una trave, nella parte «SLE», metti la spunta «Verifica la freccia» e scrivi
+     lunghezza, vincoli e carichi al metro.
+  7. Nella parte «Elementi» aggiungi la lunghezza, se non c'è già, e nella tabella in basso il
+     taglio V. Se il calcestruzzo da solo non basta, il programma chiede le staffe: si possono
+     scrivere o farsele proporre, anche diverse agli estremi e al centro.
+  8. «Relazione» prepara il documento da stampare o salvare in PDF.
 
   «Nuovo» e «+» offrono anche sei modelli già compilati, da modificare.
-  Il menu «Esempi» aggiunge tre casi pronti, uno per tipo di verifica; gli stessi sono nella
-  cartella Esempi.
+  Il menu «Esempi» aggiunge sei casi pronti: uno per tipo di verifica, una trave con la freccia, una
+  trave e un pilastro con le staffe a tratti. Gli stessi sono nella cartella Esempi.
   Il pulsante «?» riassume segni, unità e scorciatoie.
   Tutti i comandi sono spiegati in «Manuale MConcrete.pdf».
   I conti fatti dal programma sono scritti passaggio per passaggio, con i numeri e i paragrafi di
@@ -119,20 +124,42 @@ CHE COSA CALCOLA
   con i materiali di progetto e senza il confinamento delle staffe. Non entra nell'esito.
   A parte, i limiti normativi di travi e pilastri per sezioni non sismiche (NTC, capitolo 4).
 
-  Sezione SLE: comportamento della stessa sezione con le combinazioni di esercizio:
+  SLE: comportamento in esercizio. Per la sezione, con le combinazioni rara, frequente e quasi
+  permanente:
   - tensioni nel calcestruzzo e nell'acciaio (NTC 4.1.2.2.5);
   - fessurazione: decompressione, formazione e apertura delle fessure (NTC 4.1.2.2.4);
   - deformazione: curvatura della sezione integra, fessurata e valore intermedio, a breve e a lungo
     termine, con viscosità e ritiro (Circolare, C4.1.2.2.2). Non ha un limite di norma, quindi
     non entra nell'esito.
+  Per le travi, la freccia (Circolare, C4.1.2.2.2):
+  - scrivi lunghezza, carichi al metro e vincoli: due appoggi, incastro e appoggio, due incastri,
+    sbalzo. I momenti li calcola il programma, tenendo conto delle fessure;
+  - freccia appena arriva il carico e a lungo termine, con viscosità e ritiro: limite 1/250 della
+    luce;
+  - a scelta, la parte che nasce dopo tramezzi e finiture: limite 1/500 della luce;
+  - tensione dell'acciaio nella combinazione rara: oltre il limite il calcolo elastico non vale.
+  Il carico è uniforme e le barre longitudinali sono le stesse su tutta la lunghezza. La freccia si
+  può verificare anche da sola, senza scrivere altre sollecitazioni.
+
+  Elementi: una trave o un pilastro con la sua lunghezza, allo stato limite ultimo, per N, M e V:
+  - staffe uguali su tutta la lunghezza o diverse ai due estremi e al centro, disegnate in 3D nella
+    loro posizione;
+  - taglio di ogni tratto in due passi: prima il solo calcestruzzo (NTC 4.1.2.3.5.1); dove non
+    basta il programma chiede le staffe e verifica con il traliccio a inclinazione variabile
+    (NTC 4.1.2.3.5.2);
+  - passo più largo che porta il taglio e, separato, quello ammesso dalle regole di travi e pilastri
+    (NTC 4.1.6.1.1 e 4.1.6.1.2);
+  - flessione o pressoflessione, come nella parte «Sezione SLU»;
+  - numero e peso delle staffe, peso delle barre, volume del calcestruzzo.
+  Queste sollecitazioni le scrivi tu. Vy e Vx si verificano uno alla volta. Le barre longitudinali
+  sono le stesse su tutta la lunghezza.
 
 
 IN VIA DI SVILUPPO
 
   Queste voci hanno un lucchetto e in questa versione non sono verificate:
-  - freccia di travi e solai;
   - snellezza e secondo ordine;
-  - taglio e torsione;
+  - torsione;
   - verifiche di duttilità e confinamento delle staffe;
   - zone sismiche: regole per CD"A" e CD"B", combinazioni SLV;
   - gerarchia delle resistenze;
@@ -144,7 +171,8 @@ IN VIA DI SVILUPPO
 
 CHE COSA NON CALCOLA
 
-  Nodi trave-pilastro, pareti, piastre, punzonamento, vibrazioni, effetti del fuoco.
+  Nodi trave-pilastro, pareti, piastre, punzonamento, vibrazioni, effetti del fuoco. Nella freccia:
+  carichi concentrati, controfreccia, barre che cambiano lungo la trave.
   L'importazione diretta da SAP2000 non c'è ancora: per ora si incollano le combinazioni.
   Non ci sono nemmeno: DM 1996, Eurocodice 8, NTC 2008; armature diverse in testa e al
   piede del pilastro; staffe disegnate a mano indicando le barre da legare.
@@ -168,18 +196,32 @@ QUANTO È PRECISO
     lembo a 3,5 per mille anche quando la sezione è tutta compressa; le NTC lo riducono.
   I valori e le ipotesi sono in sorgenti/test/riferimenti.test.js.
 
-  I conti a mano di «Calcoli svolti MConcrete.pdf» sono una prova automatica: 49 grandezze, SLU e
-  SLE, uguali a quelle del programma.
+  I conti a mano di «Calcoli svolti MConcrete.pdf» sono una prova automatica: 94 grandezze, SLU,
+  SLE, taglio e freccia, uguali a quelle del programma.
   Il diagramma momento-curvatura è controllato con un secondo calcolo a strisce, scritto a parte, su
   419 sezioni (anche a L e in flessione deviata): scarto massimo 0,01% sui momenti, 0,07% su
   curvature e duttilità.
 
-  La parte «Sezione SLE» è controllata in due modi:
+  Tensioni, fessure e curvatura della parte «SLE» sono controllate in due modi:
   - con tre fogli di calcolo di un corso universitario di Tecnica delle costruzioni: a parità di
     ipotesi, tensioni, soglie di fessurazione, apertura delle fessure e curvature coincidono su
     tutte le cifre confrontate (sorgenti/test/esercizio.test.js);
   - con un secondo calcolo a fibre, scritto a parte, su 320 sezioni e 960 combinazioni: scarto
     massimo 0,05% sulle tensioni, 0,13% sulle curvature.
+
+  Il taglio della parte «Elementi» è controllato in tre modi:
+  - con le formule delle NTC riscritte a parte, su travi e pilastri, tratto per tratto
+    (sorgenti/test/elementi.test.js);
+  - con il foglio di calcolo per sezioni inflesse di Simone Caffè: 13 sezioni, con e senza staffe,
+    39 valori uguali a pari inclinazione delle bielle;
+  - con VcaSlu 7.8: passo delle staffe, inclinazione delle bielle e resistenza senza staffe, entro
+    gli arrotondamenti che stampa.
+
+  La freccia è controllata in tre modi (sorgenti/test/freccia.test.js):
+  - con le formule note per travi a rigidezza costante, per tutti e quattro i vincoli;
+  - con un secondo calcolo scritto a parte, a strisce di 0,1 mm, di una trave fessurata con
+    viscosità e ritiro, su due appoggi e con due incastri: scarto sotto lo 0,001%;
+  - negli incastri, ricontrollando che la rotazione dell'estremo sia nulla.
 
   Area delle barre: nelle sezioni nuove MConcrete toglie dal calcestruzzo compresso il posto
   occupato dalle barre. Nelle travi non cambia nulla; nei pilastri il momento resistente scende
@@ -188,7 +230,7 @@ QUANTO È PRECISO
   «Criteri di calcolo», con la casella «Togli dal calcestruzzo l'area delle barre».
 
 
-SCELTE DI CALCOLO NELLA PARTE «SEZIONE SLE»
+SCELTE DI CALCOLO NELLA PARTE «SLE»
 
   Chi confronta i risultati con un altro calcolo deve controllare che queste scelte siano uguali.
   - Acciaio in esercizio: Es = 210.000 MPa, come la Circolare (C4.1.2.2.5). Si può cambiare.
@@ -205,7 +247,8 @@ SCELTE DI CALCOLO NELLA PARTE «SEZIONE SLE»
   - Se una combinazione di esercizio apre le fessure, la sezione è considerata fessurata anche nelle
     altre combinazioni con lo stesso verso del momento.
   - Curvatura a lungo termine: viscosità e ritiro dalle tabelle delle NTC (11.2.10.6 e 11.2.10.7),
-    modificabili.
+    modificabili. Le tabelle della viscosità non distinguono la classe del calcestruzzo: a scelta,
+    in «Criteri di esercizio», si usa la formula che ne tiene conto, ammessa dalle NTC (11.2.10.7).
 
 
 CONFRONTO CON VCASLU 7.8
@@ -243,6 +286,51 @@ CONVENZIONI
   Forze in kN, momenti in kNm e tensioni in MPa, oppure in kg, kgm e kg/cm². Lunghezze in cm o mm.
   Le unità si scelgono in alto a destra. Qui kg è il chilogrammo forza: 1 kN = 101,97 kg,
   1 MPa = 10,197 kg/cm². I progetti salvati restano in kN e MPa, quindi si aprono con entrambe.
+
+
+NOVITÀ DELLA 1.15.0
+
+  - Si apre la parte «Elementi»: una trave o un pilastro con la sua lunghezza, in 3D, con barre e
+    staffe nella loro posizione. Le staffe possono essere più fitte agli estremi e più larghe al
+    centro; un prospetto mostra taglio e resistenza lungo l'elemento.
+  - Verifica a taglio secondo le NTC in due passi, tratto per tratto. Prima il solo calcestruzzo,
+    senza staffe: se non basta il programma lo mette in evidenza e chiede di inserirle. Poi la
+    verifica con le staffe. N, M e V li scrivi tu.
+  - La parte «Sezione SLE» ora si chiama «SLE» e comprende la freccia della trave: scrivi lunghezza,
+    vincoli e carichi al metro, il programma calcola momenti, fessure e deformata, subito e a lungo
+    termine. Limiti della Circolare: L/250 e, con i tramezzi, L/500.
+  - La trave deformata si vede in 3D. La scheda «Freccia» mostra carico, tratti fessurati, deformata
+    e momenti. In questa prima versione il carico è uniforme e le barre sono le stesse su tutta la
+    lunghezza.
+  - «Inserisci le staffe» propone diametro e passo che portano il taglio e rispettano le NTC. Per
+    ogni tratto è indicato il passo più largo che basta per il taglio e, a parte, quello ammesso
+    dalle NTC.
+  - Con più di due bracci si sceglie fra doppia staffa e ganci. La sezione e il 3D mostrano quella
+    scelta; a parità di bracci la resistenza a taglio non cambia.
+  - Barre sui quattro lati: sopra e sotto possono avere numero e diametri diversi, spigoli
+    compresi, per esempio 4φ24 sopra e 5φ20 sotto. Un progetto così si apre solo dalla 1.15.0 in
+    poi.
+  - «Elemento a piastra» dice che può rientrarci anche lo sbalzo a soletta piena, come un balcone:
+    se il solo calcestruzzo porta il taglio, le staffe minime si possono omettere.
+  - Relazione ed Excel comprendono staffe a tratti e freccia, il DXF le staffe. In «Calcoli svolti»
+    ci sono taglio e freccia, passaggio per passaggio. Ci sono anche tre esempi nuovi.
+  - Nella parte SLE si può scegliere la viscosità secondo la classe del calcestruzzo, oltre alle
+    tabelle delle NTC (novità della 1.14.1).
+  - Per il resto, nelle parti SLU e SLE i calcoli non sono cambiati. I progetti già salvati si
+    aprono come prima.
+  - Restano in via di sviluppo le regole per le zone sismiche, la torsione e il secondo ordine.
+
+
+NOVITÀ DELLA 1.14.1
+
+  - Sezione SLE: la viscosità del calcestruzzo può tenere conto della classe. In «Criteri di
+    esercizio», alla voce «Viscosità secondo», scegli «Classe del cls».
+  - Le tabelle delle NTC sono uguali per tutte le classi e corrispondono a un C25/30. Con la
+    formula φ scende nelle classi più alte e sale in quelle più basse: con C45/55 è circa un terzo
+    in meno.
+  - I passaggi del conto sono scritti sotto il valore di φ e nella relazione.
+  - Di partenza restano le tabelle delle NTC: se non cambi la scelta, i risultati sono quelli di
+    prima.
 
 
 NOVITÀ DELLA 1.14.0

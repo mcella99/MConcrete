@@ -3,9 +3,10 @@
 // Mx > 0 comprime il lembo superiore, My > 0 comprime il lembo destro).
 
 import { makeConcrete, makeSteel, concreteClass, STEEL_GRADES } from '../engine/materials.js';
+import { newRuns } from './runs.js';
 import { shapeContours, stackedTrapezoids, polygonProps, orientContours, shapeLabel, circle } from '../engine/geometry.js';
 
-export const FORMAT = 1;
+export const FORMAT = 2;
 
 /** Forme parametriche: [chiave, etichetta, simbolo]. */
 export const SHAPES = {
@@ -29,7 +30,7 @@ export const LOAD_TYPES = {
   QP: { label: 'Q.p.', long: 'Esercizio, combinazione quasi permanente' },
 };
 
-/** Combinazione di esercizio: sta nella parte «Sezione SLE», le altre nella parte «Sezione SLU». */
+/** Combinazione di esercizio: sta nella parte «SLE», le altre nella parte «Sezione SLU». */
 export const isService = (l) => !(LOAD_TYPES[l.type] || LOAD_TYPES.SLU).uls;
 /** Combinazione di una voce chiusa (lock, vedi scope.js): resta nel progetto senza verifica. */
 export const skipLoad = (l, lock = {}) => !!((lock.seismic && l.type === 'SLV') || (lock.service && isService(l)));
@@ -85,7 +86,11 @@ export const halfLayer = (l) => !(l.As > 0) && ((l.n > 0 && l.phi === null) || (
 /** Che cosa manca alle armature, o null. Una riga lasciata del tutto vuota non conta, se ce n'e' almeno un'altra completa. */
 function barsLeft(b) {
   const need = (list) => { const l = list.filter(([v]) => v === null).map(([, n]) => n); return l.length ? `Armature: scrivi ${listOf(l)}.` : null; };
-  if (b.mode === 'perimeter') { const p = b.perimeter; return Object.values(p).every((v) => v === null) ? 'Armature: scrivi quante barre su ogni lato e i diametri.' : need([[p.nb, 'le barre su ogni lato b'], [p.nh, 'le barre su ogni lato h'], [p.phiC, 'il diametro agli spigoli'], [p.nb === 2 ? 0 : p.phiB, 'il diametro sul lato b'], [p.nh === 2 ? 0 : p.phiH, 'il diametro sul lato h']]); }
+  if (b.mode === 'perimeter') {
+    const p = b.perimeter, q = p.low, at = q ? 'sopra' : 'sopra e sotto', row = (r, n, t) => [[n, `quante barre ${t}`], [r.phiC, `il diametro degli spigoli${q ? ' ' + t : ''}`], [n === 2 ? 0 : r.phiB, `il diametro delle barre interne ${t}`]];
+    const list = [...row(p, p.nb, at), ...(q ? row(q, q.n, 'sotto') : []), [p.nh, 'quante barre sui fianchi'], [p.nh === 2 ? 0 : p.phiH, 'il diametro sui fianchi']];
+    return list.every(([v]) => v === null) ? 'Armature: scrivi quante barre su ogni lato e i diametri.' : need(list);
+  }
   if (b.mode === 'ring') return need([[b.ring.n, 'il numero di barre'], [b.ring.phi, 'il diametro']]);
   if (b.mode === 'contour') return need([[b.contour.phi, 'il diametro'], [b.contour.step, 'il passo massimo']]);
   if (b.mode !== 'layers') return null;
@@ -172,24 +177,31 @@ const BASE = {
   bars: {
     mode: 'layers',
     layers: [{ pos: 'top', n: 2, phi: 16 }, { pos: 'bottom', n: 4, phi: 16 }],
-    perimeter: { nb: 3, nh: 3, phiC: 18, phiB: 18, phiH: 18 },
+    perimeter: { nb: 3, nh: 3, phiC: 18, phiB: 18, phiH: 18, low: null },
     ring: { n: 8, phi: 20, dc: null },
     contour: { phi: 16, step: 200 },
     free: [],
   },
   tendons: [],
-  stirrups: { phi: 8, s: 150, sc: 100, legsY: 2, legsX: 2, tiesB: 0, tiesH: 0, spiral: false },
+  stirrups: { phi: 8, s: 150, sc: 100, legsY: 2, legsX: 2, tiesB: 0, tiesH: 0, inner: null, spiral: false, runs: null },
   loads: [{ name: 'SLU 1', type: 'SLU', N: 0, Mx: 100, My: 0, Vy: 80, Vx: 0, T: 0 }],
   sel: 0,
   opts: {
-    ref: 'baricentro', xN: 0, yN: 0, path: 'N', nMode: 'unico', nHom: 15, nP: 6, EsE: 210000, rh: 75, t0: 30, phiC: null, eshC: null, env: 'ordinarie', kt: 0.4, cotMin: 1, cotMax: 2.5,
+    ref: 'baricentro', xN: 0, yN: 0, path: 'N', nMode: 'unico', nHom: 15, nP: 6, EsE: 210000, rh: 75, t0: 30, phiFrom: 'tab', phiC: null, eshC: null, env: 'ordinarie', kt: 0.4, cotMin: 1, cotMax: 2.5,
     gammaQ: 1.5, onlyBars: false, tension: false, dg: 20, shift: false, details: true, net: true, crackNtc: true, plate: false, life: 50, coverTol: 10,
   },
   member: {
-    type: 'trave', cd: 'statico', base: false, zone: true, lp: 3000, cantilever: false, L0x: 0, L0y: 0, second: 'curvatura', phiEf: 0,
-    q0: 3.9, T1: null, TC: null, Vg: 0, sle: true,
+    type: 'trave', len: null, cd: 'statico', base: false, zone: true, lp: 3000, cantilever: false, L0x: 0, L0y: 0, second: 'curvatura', phiEf: 0,
+    q0: 3.9, T1: null, TC: null, Vg: 0, sle: true, defl: null,
   },
 };
+
+/**
+ * Dati della freccia, in s.member.defl (null = non richiesta). ends = vincoli (vedi deflection.js); span = luce di calcolo, null = la
+ * lunghezza della trave. Carichi in kN/m: g1 altri permanenti strutturali, g2 permanenti portati, q variabili; psi = psi2.
+ * self = si aggiunge il peso proprio; walls = tramezzi o finiture fragili; twice = nello sbalzo la luce del limite e' il doppio.
+ */
+export const newDeflection = () => ({ ends: 'aa', span: null, self: true, g1: null, g2: null, q: null, psi: 0.3, walls: false, twice: false });
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
@@ -213,6 +225,10 @@ export function makeSection(over = {}) {
   s.sel = Math.min(Math.max(0, s.sel | 0), s.loads.length - 1);
   if (!Object.hasOwn(KINDS, s.kind)) s.kind = null;
   if (s.axis !== 'y') s.axis = 'x';
+  if (s.member.defl) s.member.defl = { ...newDeflection(), ...s.member.defl };
+  // un tratto scritto a meta' in un file prende i dati del centro
+  const st = s.stirrups, r = st.runs;
+  if (r) { const d = newRuns(st).a; st.runs = { same: r.same !== false, a: { ...d, ...r.a }, b: { ...d, ...(r.b || r.a) } }; } else st.runs = null;
   return s;
 }
 

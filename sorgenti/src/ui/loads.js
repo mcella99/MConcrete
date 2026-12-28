@@ -6,10 +6,12 @@ import { btn, select, num, menu, icon, toast, cx } from './controls.js';
 import { cellKeys, focusCell } from './grid.js';
 import { LOAD_TYPES, KINDS, kindOf, usedLoads, widenKind } from '../app/model.js';
 import { splitTable, loadsFromTable, loadsFromCells, unknownHeader, HEADER_HELP } from '../app/loadtable.js';
-import { LOCK, PARTS, SHEAR, SOON, isShut, partOf } from '../app/scope.js';
+import { PARTS, SOON, isShut, loadsOf, partOf } from '../app/scope.js';
+import { hasRuns, runChoices } from '../app/runs.js';
 import { fmt } from '../app/format.js';
-import { UNIT, fF } from '../app/units.js';
-import { isBlank as isEmpty } from '../app/explain.js';
+import { UNIT } from '../app/units.js';
+import { isBlank as isEmpty, onlySag } from '../app/explain.js';
+import { canDeflect } from '../app/deflection.js';
 import { tabNow, openTab } from './views.js';
 
 const PAGE = 200, ui = { page: 0, sort: false, rows: [] };
@@ -19,16 +21,28 @@ const nameOf = (p) => PARTS.find(([k]) => k === p)[1];
 const typesOf = (p) => (p === 'sle' ? Object.keys(LOAD_TYPES).filter((k) => !LOAD_TYPES[k].uls).map((k) => [k, LOAD_TYPES[k].label]) : FAMILY.map(([t, has]) => { const keys = Object.keys(LOAD_TYPES).filter(has), shut = isShut({ type: keys[0] }); return { group: shut ? `${t}, ${SOON}` : t, items: keys.map((k) => [k, LOAD_TYPES[k].label, shut]) }; }));
 const SLE = ['RARA', 'FREQ', 'QP'];
 /** Tipo di una combinazione nuova: come l'ultima della parte; nell'esercizio il primo che manca. */
-const nextType = (list, p) => { const own = list.filter((l) => partOf(l) === p && !isShut(l)); if (p === 'slu') return own.length ? own[own.length - 1].type : 'SLU'; return SLE.find((k) => !own.some((l) => l.type === k)) || own[own.length - 1].type; };
+const nextType = (list, p) => { const own = list.filter((l) => partOf(l) === loadsOf(p) && !isShut(l)); if (p !== 'sle') return own.length ? own[own.length - 1].type : 'SLU'; return SLE.find((k) => !own.some((l) => l.type === k)) || own[own.length - 1].type; };
 const firstType = (p) => (p === 'sle' ? 'RARA' : 'SLU');
 const ACT = [['N', 'N', 'f', 'Sforzo normale, positivo di compressione'], ['Mx', 'M_{x}', 'm', 'Positivo se comprime il lembo superiore'], ['My', 'M_{y}', 'm', 'Positivo se comprime il lembo destro'], ['Vy', 'V_{y}', 'f', 'Taglio verticale'], ['Vx', 'V_{x}', 'f', 'Taglio orizzontale'], ['T', 'T', 'm', 'Momento torcente']];
+const isV = (k) => k === 'Vy' || k === 'Vx';
+/**
+ * Colonne della tabella. Taglio solo nella parte Elementi, nella direzione del momento; l'altra compare con la deviata o
+ * se contiene gia' dei valori: quello che entra nel calcolo si deve vedere. La torsione e' chiusa.
+ */
+function columns(now, s, kind) {
+  if (now !== 'ele') return ACT.slice(0, 3);
+  const main = kind.axis === 'y' ? 'Vx' : 'Vy';
+  return ACT.filter(([k]) => (isV(k) ? kind.id === 'deviata' || k === main || s.loads.some((l) => l[k] && partOf(l) === 'slu') : k !== 'T'));
+}
+/** Posto di una componente nella riga: vale anche per le celle incollate, quindi non cambia se una colonna manca. */
+const place = (k) => 2 + ACT.findIndex(([c]) => c === k);
 const blank = (type = 'SLU') => ({ name: '', type, N: 0, Mx: 0, My: 0, Vy: 0, Vx: 0, T: 0 });
 
 /** Numera le combinazioni senza nome. */
 function autoName(list, l) { if (l.name) return l; let n = 1; const used = new Set(list.map((q) => q.name)); const base = LOAD_TYPES[l.type].label; while (used.has(`${base} ${n}`)) n++; l.name = `${base} ${n}`; return l; }
 
 /** Indici delle combinazioni di una parte, nell'ordine in cui sono scritte. */
-const indexes = (s, p = part()) => s.loads.map((l, i) => i).filter((i) => partOf(s.loads[i]) === p);
+const indexes = (s, p = part()) => s.loads.map((l, i) => i).filter((i) => partOf(s.loads[i]) === loadsOf(p));
 
 /** Aggiunge combinazioni vuote alla parte aperta; types = i loro tipi, di norma uno solo. */
 export function addLoad(types = null) {
@@ -44,7 +58,7 @@ const unitsRead = (info) => (info.units && info.units.length ? `Unità lette nel
 /** Aggiunge o sostituisce combinazioni lette da una tabella. */
 export function mergeLoads(list, replace = false, info = {}) {
   if (!list.length) return;
-  let more = ''; const now = part(), full = list.map((q) => ({ ...blank(firstType(now)), ...q })), other = full.filter((l) => partOf(l) !== now).length;
+  let more = ''; const open = part(), now = loadsOf(open), full = list.map((q) => ({ ...blank(firstType(now)), ...q })), other = full.filter((l) => partOf(l) !== now).length;
   update((s) => {
     // si sostituiscono solo le parti presenti nei dati nuovi, oppure ancora vuote
     const out = ['slu', 'sle'].filter((p) => full.some((l) => partOf(l) === p) && (replace || s.loads.filter((l) => partOf(l) === p).every(isEmpty)));
@@ -53,7 +67,8 @@ export function mergeLoads(list, replace = false, info = {}) {
     s.sel = first ? s.loads.indexOf(first) : Math.min(s.sel, s.loads.length - 1); more = widen(s, add);
   });
   const where = other ? `${other === list.length ? 'Sono' : `${fmt(other, 0)} ${other === 1 ? 'è' : 'sono'}`} nella parte «${nameOf(now === 'slu' ? 'sle' : 'slu')}».` : '';
-  toast([list.length === 1 ? 'Una combinazione aggiunta.' : `${fmt(list.length, 0)} combinazioni aggiunte.`, unitsRead(info), where, more].filter(Boolean).join(' '), { time: 7000 });
+  const cut = open === 'slu' && full.some((l) => l.Vy || l.Vx) ? 'I tagli si vedono e si verificano nella parte «Elementi».' : '';
+  toast([list.length === 1 ? 'Una combinazione aggiunta.' : `${fmt(list.length, 0)} combinazioni aggiunte.`, unitsRead(info), where, cut, more].filter(Boolean).join(' '), { time: 7000 });
 }
 
 function onPaste(e) {
@@ -104,26 +119,27 @@ const lockTip = (k, c) => (c === 'N' ? 'Flessione retta: N = 0. Per scrivere N s
 function Empty(now, cols) {
   const from = usedLoads(section()).some((l) => (now === 'sle' ? l.type === 'SLU' : l.type === 'RARA') && !isEmpty(l)), g = fmt(section().opts.gammaQ, 2);
   return h('tr', { key: 'none', class: 'none' }, h('td', { colSpan: cols }, h('div', { class: 'none-b' },
-    h('p', null, now === 'sle' ? 'Qui vanno le combinazioni di esercizio. La sezione è la stessa della parte SLU.' : 'Qui vanno le combinazioni allo stato limite ultimo. La sezione è la stessa della parte SLE.'),
+    h('p', null, now === 'sle' ? `Qui vanno le combinazioni di esercizio, per tensioni e fessure.${canDeflect(section()) ? ' La freccia ha i suoi carichi, nel riquadro «Freccia» a sinistra.' : ' La sezione è la stessa della parte SLU.'}` : now === 'ele' ? 'Qui vanno N, M e V dell’elemento allo stato limite ultimo: sono le stesse combinazioni della parte SLU, con in più il taglio.' : 'Qui vanno le combinazioni allo stato limite ultimo. La sezione è la stessa della parte SLE.'),
     h('div', { class: 'none-a' }, btn(now === 'sle' ? 'Rara, frequente e quasi permanente' : 'Aggiungi una combinazione', () => { addLoad(now === 'sle' ? SLE : null); focusFirst(); }, { icon: 'plus', primary: true }),
       from ? btn(now === 'sle' ? `Rare dalle SLU, divise per ${g}` : `SLU dalle rare, per ${g}`, () => convert(now === 'sle'), { title: 'Utile per una prima stima: γ_Q uguale per tutti i carichi'.replace('_', '') }) : null))));
 }
 /** Cursore nella prima casella da scrivere della combinazione scelta. */
-const focusFirst = () => setTimeout(() => { const s = section(), k = kindOf(s), pos = ui.rows.indexOf(s.sel); focusCell('ld', Math.max(0, pos), 2 + ['N', 'Mx', 'My'].findIndex((c) => !k.off.includes(c))); }, 40);
+const focusFirst = () => setTimeout(() => { const s = section(), k = kindOf(s), pos = ui.rows.indexOf(s.sel); const want = ['N', 'Mx', 'My'].filter((c) => !k.off.includes(c)), l = s.loads[s.sel], V = part() === 'ele' && l && want.some((c) => l[c]) ? (k.axis === 'y' && k.id !== 'deviata' ? 'Vx' : 'Vy') : null; focusCell('ld', Math.max(0, pos), place(V || want[0])); }, 40);
 
 /** Dal passo «Sollecitazioni»: apre una scheda con la tabella, se la parte non ha ancora righe ne aggiunge, poi porta alla prima casella. */
 export function startLoads() { const s = section(); if (tabNow() === 'props') openTab('section'); if (!indexes(s).length) addLoad(part() === 'sle' ? SLE : null); focusFirst(); }
 
 export function Loads() {
   const now = part(), s = section(), R = result(), own = indexes(s, now), n = own.length, by = (i) => R && R.loads && R.loads[i], only = s.opts.onlyBars, kind = kindOf(s);
-  // nell'esercizio contano solo N e i momenti: il taglio non ha colonne
-  const comp = now === 'sle' ? ACT.slice(0, 3) : ACT, shut = (c) => LOCK.shear && SHEAR.includes(c), off = (c) => kind.off.includes(c) || shut(c), skip = [1, ...comp.map(([c], j) => (off(c) ? j + 2 : 0)).filter(Boolean)];
+  const comp = columns(now, s, kind), off = (c) => kind.off.includes(c), skip = [1, ...ACT.map(([c]) => c).filter((c) => off(c) || !comp.some(([k]) => k === c)).map(place)], runs = now === 'ele' && hasRuns(s) ? runChoices(s) : null;
+  // senza nemmeno un taglio la parte Elementi non ha un esito: le caselle del taglio restano in evidenza
+  const noV = now === 'ele' && !own.some((i) => s.loads[i].Vy || s.loads[i].Vx);
   // riga ancora da scrivere: niente nelle caselle aperte, che allora si mostrano vuote e in evidenza al posto di uno zero
-  const open = comp.map(([c]) => c).filter((c) => !off(c)), bare = (l) => open.every((c) => !l[c]), ask = own.every((i) => bare(s.loads[i]));
+  const open = comp.map(([c]) => c).filter((c) => !off(c)), bare = (l) => open.every((c) => !l[c]), ask = own.every((i) => bare(s.loads[i])) && !(R && R.loads && !R.errors.length && onlySag(R));
   const order = [...own], sel = own.includes(s.sel) ? s.sel : own[0];
   if (ui.sort && R && R.loads.length === s.loads.length) order.sort((a, b) => R.loads[b].ratio - R.loads[a].ratio);
   const pages = Math.ceil(n / PAGE); ui.page = Math.max(0, Math.min(ui.page, pages - 1));
-  const rows = order.slice(ui.page * PAGE, (ui.page + 1) * PAGE), bad = R && R.loads ? R.loads.filter((l) => l.items.length && !l.ok).length : 0, TYPES = typesOf(now);
+  const rows = order.slice(ui.page * PAGE, (ui.page + 1) * PAGE), bad = R && R.loads ? R.loads.filter((l) => l.items.length && !l.ok).length : 0, atOf = (l) => (runs.some(([k]) => k === (l.at || '')) ? l.at || '' : /[ab]/.test(l.at) ? 'e' : ''), TYPES = typesOf(now);
   ui.rows = rows;
   const one = (i, pos) => {
     const l = s.loads[i], todo = bare(l), put = (k) => (v) => update((q) => { q.loads[i][k] = v; }, `ld${i}${k}`), last = () => addLoad();
@@ -131,24 +147,25 @@ export function Loads() {
       h('td', { class: 'n' }, String(own.indexOf(i) + 1)),
       h('td', { class: 'nm' }, h('input', { type: 'text', value: l.name, spellcheck: 'false', 'aria-label': `Nome della combinazione ${own.indexOf(i) + 1}`, 'data-cell': `ld:${pos}:0`, placeholder: LOAD_TYPES[l.type].label, oninput: (e) => put('name')(e.target.value), onkeydown: cellKeys('ld', pos, 0, rows.length, last, skip) })),
       h('td', { class: 'ty' }, select(l.type, TYPES, put('type'), { label: 'Tipo di combinazione', title: LOAD_TYPES[l.type].long })),
-      comp.map(([k], j) => (shut(k) ? h('td', { class: 'off shr', title: `Taglio e torsione: ${SOON}`, key: 'o' + k }, l[k] ? fF(l[k], 1) : '–') : off(k) ? h('td', { class: 'off', title: lockTip(kind, k), key: 'o' + k }, '0') : h('td', { key: 'c' + k, class: 'w' }, num(todo ? null : l[k], put(k), { k: UNIT.kF, dec: decOf(l[k]), empty: 0, cell: `ld:${pos}:${j + 2}`, label: `${k} combinazione ${i + 1}`, placeholder: todo ? 'scrivi' : null, cls: todo ? 'ask' : l[k] ? '' : 'zero', disabled: only && (k === 'Vy' || k === 'Vx' || k === 'T'), onkey: cellKeys('ld', pos, j + 2, rows.length, last, skip) })))),
+      runs ? h('td', { class: 'run-at', key: 'at' }, select(atOf(l), runs, (v) => update((q) => { if (v) q.loads[i].at = v; else delete q.loads[i].at; }), { label: 'Tratto dell’elemento', title: 'Tratto a cui si riferiscono queste sollecitazioni. «Tutti» = valgono in ogni tratto' })) : null,
+      comp.map(([k]) => { const empty = todo || (noV && isV(k)); return off(k) ? h('td', { class: 'off', title: lockTip(kind, k), key: 'o' + k }, '0') : h('td', { key: 'c' + k, class: 'w' }, num(empty ? null : l[k], put(k), { k: UNIT.kF, dec: decOf(l[k]), empty: 0, cell: `ld:${pos}:${place(k)}`, label: `${k} combinazione ${i + 1}`, placeholder: empty ? 'scrivi' : null, cls: empty ? 'ask' : l[k] ? '' : 'zero', disabled: only && isV(k), onkey: cellKeys('ld', pos, place(k), rows.length, last, skip) })); }),
       h('td', { class: 'ra' }, ratioCell(by(i), R && (R.errors.length || (R.todo && R.todo.length)))),
       h('td', { class: 'x' }, h('button', { type: 'button', class: 'mini', title: 'Elimina la combinazione', 'aria-label': `Elimina la combinazione ${i + 1}`, onclick: () => update((q) => { q.loads.splice(i, 1); if (!q.loads.length) q.loads.push(autoName([], blank(firstType(now)))); q.sel = Math.max(0, Math.min(q.sel > i ? q.sel - 1 : q.sel, q.loads.length - 1)); }) }, icon('close', 12))));
   };
-  return h('section', { class: cx('loads', ask && 'ask'), key: 'loads', style: { height: S.prefs.tableH + 'px' }, 'aria-label': 'Sollecitazioni' },
+  return h('section', { class: cx('loads', ask && 'ask', runs && 'many'), key: 'loads', style: { height: S.prefs.tableH + 'px' }, 'aria-label': 'Sollecitazioni' },
     h('div', { class: 'split', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': 'Altezza della tabella', tabIndex: 0, onpointerdown: startSplit, onkeydown: (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setPrefs((p) => { p.tableH = clampH(p.tableH + (e.key === 'ArrowUp' ? 20 : -20)); }); } } }),
-    h('div', { class: 'loads-h' }, h('h2', null, ask ? 'Scrivi qui le sollecitazioni' : 'Sollecitazioni', now === 'sle' ? h('span', null, ' di esercizio') : null), ask ? null : h('span', { class: 'count' }, n === 1 ? '1 combinazione' : `${fmt(n, 0)} combinazioni`, bad ? h('b', { class: 'bad' }, `, ${bad} non verificat${bad === 1 ? 'a' : 'e'}`) : null), only ? null : h('span', { class: 'kd' }, h('b', null, kind.label + ': '), rich(WRITE[kind.id](kind.axis))), h('span', { class: 'sp' }),
+    h('div', { class: 'loads-h' }, h('h2', null, ask ? 'Scrivi qui le sollecitazioni' : 'Sollecitazioni', now === 'sle' ? h('span', null, ' di esercizio') : null), ask ? null : h('span', { class: 'count' }, n === 1 ? '1 combinazione' : `${fmt(n, 0)} combinazioni`, bad ? h('b', { class: 'bad' }, `, ${bad} non verificat${bad === 1 ? 'a' : 'e'}`) : null), only ? null : h('span', { class: 'kd' }, h('b', null, kind.label + ': '), rich(WRITE[kind.id](kind.axis) + (now === 'ele' ? ', poi il taglio V' : ''))), h('span', { class: 'sp' }),
       btn('Aggiungi', () => { addLoad(); focusFirst(); }, { icon: 'plus', quiet: true }),
-      btn('Incolla', () => act.pasteClipboard((t) => { const m = splitTable(t); if (unknownHeader(m)) { toast(HEADER_HELP, { error: true, time: 7000 }); return; } const info = {}, q = loadsFromTable(m, info) || loadsFromCells(m, 2).filter((l) => Object.keys(l).some((k) => k !== 'name' && k !== 'type')); if (q.length) mergeLoads(q, false, info); else toast('Negli appunti non ci sono sollecitazioni riconoscibili.', { error: true }); }), { icon: 'paste', quiet: true, title: `Aggiunge le combinazioni copiate da Excel (N, Mx, My${now === 'sle' ? '' : ', Vy, Vx, T'} oppure con intestazioni). Senza unità nelle intestazioni i numeri valgono in ${UNIT.f} e ${UNIT.m}` }),
+      btn('Incolla', () => act.pasteClipboard((t) => { const m = splitTable(t); if (unknownHeader(m)) { toast(HEADER_HELP, { error: true, time: 7000 }); return; } const info = {}, q = loadsFromTable(m, info) || loadsFromCells(m, 2).filter((l) => Object.keys(l).some((k) => k !== 'name' && k !== 'type')); if (q.length) mergeLoads(q, false, info); else toast('Negli appunti non ci sono sollecitazioni riconoscibili.', { error: true }); }), { icon: 'paste', quiet: true, title: `Aggiunge le combinazioni copiate da Excel (N, Mx, My${now === 'ele' ? ', Vy, Vx' : ''} oppure con intestazioni). Senza unità nelle intestazioni i numeri valgono in ${UNIT.f} e ${UNIT.m}` }),
       btn('', (e) => menu(e.currentTarget, [
         { label: 'Importa da Excel o CSV…', on: () => act.importLoadsFile() }, { label: 'Esporta in Excel', on: () => act.exportLoads('xlsx') }, { label: 'Esporta in CSV', on: () => act.exportLoads('csv') }, { sep: true },
         now === 'sle' ? { label: 'Crea combinazioni rare dalle SLU', hint: `prima stima: divide per γQ = ${fmt(s.opts.gammaQ, 2)}`, on: () => convert(true) } : { label: 'Crea combinazioni SLU dalle rare', hint: `prima stima: moltiplica per γQ = ${fmt(s.opts.gammaQ, 2)}`, on: () => convert(false) }, { sep: true },
-        { label: 'Duplica la combinazione scelta', disabled: !n, on: () => update((q) => { q.loads.splice(sel + 1, 0, { ...q.loads[sel] }); q.sel = sel + 1; }) }, { label: 'Elimina tutte', hint: `quelle della parte «${nameOf(now)}»`, disabled: !n, danger: true, on: () => update((q) => { q.loads = q.loads.filter((l) => partOf(l) !== now); if (!q.loads.length) q.loads = [autoName([], blank(firstType(now)))]; q.sel = 0; }) },
+        { label: 'Duplica la combinazione scelta', disabled: !n, on: () => update((q) => { q.loads.splice(sel + 1, 0, { ...q.loads[sel] }); q.sel = sel + 1; }) }, { label: 'Elimina tutte', hint: now === 'sle' ? 'quelle di esercizio' : 'quelle allo stato limite ultimo', disabled: !n, danger: true, on: () => update((q) => { q.loads = q.loads.filter((l) => partOf(l) !== loadsOf(now)); if (!q.loads.length) q.loads = [autoName([], blank(firstType(now)))]; q.sel = 0; }) },
       ], { right: true }), { icon: 'dots', quiet: true, title: 'Altre azioni sulla tabella' })),
     h('div', { class: 'loads-b', onpaste: onPaste }, h('table', null,
-      h('thead', null, h('tr', null, h('th', { class: 'n' }, ''), COLH.map(([k, t]) => h('th', { class: k === 'name' ? 'nm' : 'ty' }, t)), comp.map(([c, l, un, t]) => (shut(c) ? (c === SHEAR[0] ? h('th', { colSpan: 3, class: 'off lock', title: `Taglio e torsione: ${SOON}`, key: 'lk' }, h('span', null, icon('lock', 12), `Taglio, ${SOON}`)) : null) : off(c) ? h('th', { title: lockTip(kind, c), class: 'off', key: 'o' + c }, rich(l + ' = 0')) : h('th', { title: t, class: 'w', key: 'c' + c }, rich(l), h('small', null, UNIT[un])))),
+      h('thead', null, h('tr', null, h('th', { class: 'n' }, ''), COLH.map(([k, t]) => h('th', { class: k === 'name' ? 'nm' : 'ty' }, t)), runs ? h('th', { class: 'run-at', key: 'at', title: 'Tratto dell’elemento a cui si riferiscono le sollecitazioni' }, 'Tratto') : null, comp.map(([c, l, un, t]) => (off(c) ? h('th', { title: lockTip(kind, c), class: 'off', key: 'o' + c }, rich(l + ' = 0')) : h('th', { title: t, class: 'w', key: 'c' + c }, rich(l), h('small', null, UNIT[un])))),
         h('th', { class: 'ra' }, h('button', { type: 'button', class: cx('th', ui.sort && 'on'), title: ui.sort ? 'Torna all’ordine di inserimento' : 'Ordina dalla più gravosa', onclick: () => { ui.sort = !ui.sort; ui.page = 0; redraw(); } }, 'Coefficiente', ui.sort ? icon('down', 11) : null)), h('th', { class: 'x' }, ''))),
-      h('tbody', null, n ? rows.map(one) : Empty(now, comp.length + 5)))),
+      h('tbody', null, n ? rows.map(one) : Empty(now, comp.length + (runs ? 6 : 5))))),
     pages > 1 ? h('div', { class: 'pager' }, btn('', () => { ui.page--; redraw(); }, { icon: 'left', quiet: true, disabled: ui.page === 0, title: 'Pagina precedente' }), h('span', null, `${fmt(ui.page * PAGE + 1, 0)}–${fmt(Math.min(n, (ui.page + 1) * PAGE), 0)} di ${fmt(n, 0)}`), btn('', () => { ui.page++; redraw(); }, { icon: 'right', quiet: true, disabled: ui.page >= pages - 1, title: 'Pagina successiva' })) : null);
 }
 

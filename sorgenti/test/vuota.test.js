@@ -72,7 +72,7 @@ test('cambiando forma restano le misure scritte e nessuna si inventa', () => {
 test('ogni disposizione delle barre chiede i propri dati', () => {
   const s = emptySection(); Object.assign(s, { shape: { type: 'rect', b: 400, h: 400 }, cover: 30 }); s.bars.mode = 'perimeter';
   const p = s.bars.perimeter; assert.match(todo(s)[0].text, /quante barre su ogni lato/); assert.equal(analyze(s).bars.length, 0);
-  Object.assign(p, { nb: 3, nh: 2, phiC: 18 }); assert.equal(todo(s)[0].text, 'Armature: scrivi il diametro sul lato b.'); p.phiB = 16; assert.deepEqual(ids(s), []); assert.equal(analyze(s).bars.length, 6);
+  Object.assign(p, { nb: 3, nh: 2, phiC: 18 }); assert.equal(todo(s)[0].text, 'Armature: scrivi il diametro delle barre interne sopra e sotto.'); p.phiB = 16; assert.deepEqual(ids(s), []); assert.equal(analyze(s).bars.length, 6);
   s.bars.mode = 'layers'; s.bars.layers = [{ pos: 'y', n: 2, phi: 16, y: null }]; assert.match(todo(s)[0].text, /manca la quota d/); assert.equal(analyze(s).bars.length, 0); s.bars.layers[0].y = 200; assert.deepEqual(ids(s), []);
   s.bars.mode = 'free'; s.cover = null; assert.deepEqual(ids(s), []); s.stirrups.phi = 8; assert.deepEqual(ids(s), ['cover', 'stirrups']); assert.equal(analyze(s).reb.paths.length, 0);
   const c = emptySection(); changeShape(c, 'circ'); c.shape.D = 500; c.cover = 30; assert.deepEqual(ids(c), ['bars']); Object.assign(c.bars.ring, { n: 8, phi: 20 }); assert.deepEqual(ids(c), []); assert.equal(analyze(c).bars.length, 8);

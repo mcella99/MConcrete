@@ -7,6 +7,7 @@ import { analyze, analyzeService, buildModel } from '../src/app/analysis.js';
 import { curvatureLine, crackHistory } from '../src/app/service.js';
 import { verify, partOf } from '../src/app/scope.js';
 import { TEMPLATES, EXAMPLES } from '../src/app/project.js';
+import { phiSource } from '../src/app/explain.js';
 import { elasticAnalysis, crackWidth, sectionProperties } from '../src/engine/elastic.js';
 import { tensionShare, serviceCurvature, alongMoment } from '../src/engine/curvature.js';
 import { makeConcrete, shrinkageStrain, creepCoefficient, barArea } from '../src/engine/materials.js';
@@ -72,6 +73,20 @@ test('soglie di fessurazione con la sezione omogeneizzata, conto a mano', () => 
   const A = Ac + (n - 1) * (As + A1), S = (n - 1) * (As - A1) * -204, yg = S / A, I = (300 * 500 ** 3) / 12 + Ac * yg * yg + (n - 1) * (As * (-204 - yg) ** 2 + A1 * (204 - yg) ** 2), W = I / (250 + yg);
   const st = R.loads[0].state; near(st.k[1] * 70, (W * c25.fctm) / 1.2e6, 0.001, 'Mfess'); near(st.k[2] * 70, (W * c25.fctm) / 1e6, 0.001, 'Mf'); near(st.st, 70e6 / W, 0.001, 'σct'); near(1 + st.k[0], 1, 1e-9, 'Mdec');
   const L = R.loads[0].curv[1], h0 = 300000 / 1600; near(L.phi, creepCoefficient(h0, 30, 75), 0.001, 'φ'); near(L.esh, shrinkageStrain(25, h0, 75).total, 0.001, 'εcs'); near(L.zeta, 1 - 0.5 * st.k[2] ** 2, 0.001, 'ζ'); assert.equal(R.loads[0].curv[0].phi, 0); assert.equal(R.loads[0].curv[0].esh, 0);
+});
+
+test('viscosita\': tabelle di partenza, classe del calcestruzzo a scelta, valore scritto sopra tutto', () => {
+  const at = (cls, fck, opts) => { const s = beam([{ type: 'QP', Mx: 90 }], { concrete: { cls, fck }, opts }); return { s, R: analyzeService(s) }; }, h0 = 300000 / 1600, old = 2.1 - ((h0 - 150) / 150) * 0.2;
+  // senza la scelta (progetti salvati prima) valgono le tabelle, per tutte le classi
+  const a = at('C45/55', 45), b = at('C45/55', 45, { phiFrom: 'cls' }), c = at('C45/55', 45, { phiFrom: 'cls', phiC: 2.4 }); near(a.R.long.phi, old, 1e-9); assert.equal(a.R.long.creep, null);
+  const hand = (1 + (0.25 / (0.1 * h0 ** (1 / 3))) * (35 / 53) ** 0.7) * (35 / 53) ** 0.2 * (16.8 / 53 ** 0.5) * (1 / (0.1 + 30 ** 0.2)); near(b.R.long.phi, hand, 1e-9); near(b.R.loads[0].curv[1].phi, hand, 1e-9); assert.ok(b.R.loads[0].curv[1].k < a.R.loads[0].curv[1].k);
+  assert.equal(c.R.long.phi, 2.4); assert.equal(c.R.long.creep, null);
+  // cambia solo il lungo termine: tensioni con n unico, fessure, breve termine e ritiro restano uguali
+  assert.deepEqual(b.R.all.map((q) => q.value), a.R.all.map((q) => q.value)); assert.deepEqual(b.R.loads[0].curv[0], a.R.loads[0].curv[0]); assert.equal(b.R.long.esh, a.R.long.esh);
+  // con due calcoli entra anche in n = Es (1 + fi)/Ecm
+  const two = at('C45/55', 45, { phiFrom: 'cls', nMode: 'durata' }).R; near(two.stages[1].n, (210000 / two.mat.concrete.Ecm) * (1 + hand), 1e-9);
+  // la relazione dice da dove viene
+  assert.match(phiSource(a.R.long, a.s.opts), /tabelle 11\.2\.VI/); assert.ok(phiSource(b.R.long, b.s.opts).endsWith(` = ${hand.toFixed(2).replace('.', ',')}, con f_{cm} = 53 MPa e h_{0} = 188 mm`)); assert.equal(phiSource(c.R.long, c.s.opts), 'valore assegnato');
 });
 
 test('una sezione che non si fessura non ha fessure; quella aperta dalla rara lo resta', () => {

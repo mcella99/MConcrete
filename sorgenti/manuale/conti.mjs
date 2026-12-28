@@ -92,6 +92,11 @@ export function longTerm(S) {
   const h0 = (2 * S.b * S.h) / (2 * (S.b + S.h)), phi = 2.1 + ((h0 - 150) / 150) * (1.9 - 2.1), kh = 1 + ((h0 - 100) / 100) * (0.85 - 1), kh2 = h0 > 200 ? 0.85 + ((h0 - 200) / 100) * (0.75 - 0.85) : kh;
   const e20 = 0.49 + 0.75 * (0.3 - 0.49), e40 = 0.38 + 0.75 * (0.24 - 0.38), ec0 = (e20 + 0.25 * (e40 - e20)) / 1e3, cd = kh2 * ec0, ca = 2.5e-6 * (M.fck - 10); return { h0, phi, kh: kh2, e20, e40, ec0, cd, ca, tot: cd + ca };
 }
+/** Viscosita' con la classe del calcestruzzo (NTC 11.2.10.7, valutazione piu' precisa): umidita' 75%, carico a 30 giorni. */
+export function creepByClass(fck, h0) {
+  const fcm = fck + 8, dry = 0.25 / (0.1 * h0 ** (1 / 3)), high = fcm > 35, a1 = (35 / fcm) ** 0.7, a2 = (35 / fcm) ** 0.2, rh = high ? (1 + dry * a1) * a2 : 1 + dry, bf = 16.8 / Math.sqrt(fcm), bt = 1 / (0.1 + 30 ** 0.2);
+  return { fcm, dry, a1, a2, rh, bf, bt, phi: rh * bf * bt };
+}
 /** Curvatura in esercizio (C4.1.2.2.2): stati 1 e 2, coefficiente zeta e valore intermedio. Mf = momento di fessurazione con fctm; open = sezione gia' fessurata da una combinazione. */
 export function curvature(S, N, Mo, Mf, { phi, esh, c }, open = Mo > Mf) {
   const Ec = M.Ecm / (1 + phi), n = M.EsE / Ec, w = whole(S, n), q = service(S, n, N, Mo), part = (z, y) => { const load = (Mo + N * (y - S.h / 2)) / (Ec * z.J), St = S.rows.reduce((v, [u, a]) => v + a * (u - y), 0), sh = (esh * n * St) / z.J; return { load, St, sh, k: load + sh }; };
@@ -100,6 +105,49 @@ export function curvature(S, N, Mo, Mf, { phi, esh, c }, open = Mo > Mf) {
 
 // ---- tutto l'esempio
 const kN = 1e3, kNm = 1e6;
+// ---- taglio, NTC 4.1.2.3.5
+/** Traliccio [4.1.25]-[4.1.29]: cot θ e' quella che rende uguali staffe e bielle, fra 1 e 2,5. asw = area dei bracci/passo, sigma = N/Ac. */
+export function truss(b, d, asw, sigma = 0) {
+  const ac = sigma <= 0 ? 1 : sigma < 0.25 * M.fcd ? 1 + sigma / M.fcd : sigma <= 0.5 * M.fcd ? 1.25 : 2.5 * (1 - sigma / M.fcd);
+  const raw = Math.sqrt((b * ac * 0.5 * M.fcd) / (asw * M.fyd) - 1), cot = Math.min(2.5, Math.max(1, raw)), Vs = 0.9 * d * asw * M.fyd * cot, Vc = (0.9 * d * b * ac * 0.5 * M.fcd * cot) / (1 + cot * cot);
+  return { ac, raw, cot, Vs, Vc, V: Math.min(Vs, Vc), sigma };
+}
+/** Passo piu' largo che porta V con bracci di area Asw: prima l'inclinazione piu' bassa che le bielle sopportano, poi le staffe. */
+export function pitch(b, d, Asw, V) { const v = V / (0.9 * d * b * 0.5 * M.fcd), cot = Math.min(2.5, (1 + Math.sqrt(1 - 4 * v * v)) / (2 * v)); return { cot, s: (Asw * 0.9 * d * M.fyd * cot) / V }; }
+/** Solo calcestruzzo [4.1.23]; sigma = N/Ac, che conta fino a 0,2 fcd. */
+export function plainShear(b, d, As, sigma = 0) { const k = Math.min(2, 1 + Math.sqrt(200 / d)), rho = Math.min(0.02, As / (b * d)), v1 = (0.18 * k * Math.cbrt(100 * rho * M.fck)) / M.gc, v2 = 0.035 * k ** 1.5 * Math.sqrt(M.fck), vs = 0.15 * Math.min(sigma, 0.2 * M.fcd); return { k, rho, v1, v2, vs, V: (Math.max(v1, v2) + vs) * b * d }; }
+/** Trave 6,00 m con estremi φ8/15 e centro φ8/20, pilastro 3,20 m con φ8/10 e φ8/20: gli esempi della parte Elementi. */
+export function element() {
+  const a8 = bar(8), t = { d: 448, A: 2 * a8, e: { s: 150, VEd: 170 * kN, len: 1200 }, c: { s: 200, VEd: 105 * kN, len: 3600 } }, p = { d: 348, A: 3 * a8, e: { s: 100, len: 600 }, c: { s: 200, len: 2000 }, N: [{ N: 500, Vy: 50, Vx: 25 }, { N: 1200, Vy: 40, Vx: 20 }] };
+  for (const k of ['e', 'c']) { const q = t[k]; Object.assign(q, truss(300, t.d, t.A / q.s)); q.ratio = q.VEd / q.V; q.max = pitch(300, t.d, t.A, q.VEd); q.ast = (t.A / q.s) * 1000; q.n = Math.ceil(q.len / q.s); }
+  for (const l of p.N) for (const k of ['e', 'c']) { l[k] = truss(400, p.d, p.A / p[k].s, (l.N * kN) / 160000); l[k].ratio = (l.Vy * kN) / l[k].V; }
+  for (const l of p.N) l.bare = plainShear(400, p.d, 3 * a18, (l.N * kN) / 160000);
+  return { t, p, a1: (0.9 * t.d * t.e.cot) / 2, end: (t.e.VEd * t.e.cot) / 2, bare: plainShear(300, t.d, 4 * a18), none: plainShear(300, 500 - 35 - 9, 4 * a18) };
+}
+
+// ---- freccia della trave, Circolare C4.1.2.2.2
+/** La trave degli esempi con la lunghezza: 4φ18 sopra e sotto. */
+export const T4 = { ...T, A2: 4 * a18, rows: [[dp, 4 * a18, '4φ18'], [500 - dp, 4 * a18, '4φ18']] };
+/**
+ * Trave di 6 m con carico uniforme [N/mm]: prima la combinazione rara, che apre le fessure, poi la quasi permanente a breve e a lungo termine.
+ * fixed = due incastri: X e' il momento d'incastro che annulla la rotazione. Per simmetria basta mezza trave, divisa in strisce di 0,1 mm.
+ */
+export function sagging({ g0 = 3.75, g1, g2, q, psi = 0.3 }, fixed = false) {
+  const L = 6000, n = 30000, dx = L / 2 / n, lt = longTerm(T4), w = whole(T4, M.ne), Mf = momentAt(T4, w, 0, M.fctm), p = { rare: g0 + g1 + g2 + q, qp: g0 + g1 + g2 + psi * q, first: g0 + g1 };
+  // le curvature crescono in proporzione al momento: bastano quelle di 100 kNm, piu' la parte del ritiro
+  const time = (o) => { const v = curvature(T4, 0, 100 * kNm, Mf, o, true); return { ...o, v, a1: v.one.load / (100 * kNm), a2: v.two.load / (100 * kNm), s2: v.two.sh }; }, short = time({ phi: 0, esh: 0, c: 1 }), long = time({ phi: lt.phi, esh: lt.tot, c: 0.5 });
+  const chi = (t, m, open) => { const u = Math.abs(m), k1 = m * t.a1, k2 = m === 0 ? 0 : Math.sign(m) * (u * t.a2 + t.s2), z = open ? 1 - t.c * Math.min(1, Mf / u) ** 2 : 0; return { m, open, z, k1, k2, k: z * k2 + (1 - z) * k1 }; };
+  const stage = (load, t, before) => {
+    const at = (x, X) => { const m = X + (load * x * (L - x)) / 2, r = before ? before.at(x).m : m; return chi(t, m, r * m > 0 && Math.abs(r) > Mf); }, sum = (g) => { let v = 0; for (let i = 0; i < n; i++) v += g((i + 0.5) * dx); return v * dx; };
+    const X = fixed ? root((v) => sum((x) => at(x, v).k), (-load * L * L) / 8, 0) : 0;
+    return { load, t, X, mid: X + (load * L * L) / 8, at: (x) => at(x, X), v: fixed ? -sum((x) => at(x, X).k * (L / 2 - x)) : sum((x) => at(x, X).k * x) };
+  };
+  const rare = stage(p.rare, short), now = stage(p.qp, short, rare), end = stage(p.qp, long, rare), first = stage(p.first, short), top = Math.max(Math.abs(rare.X), rare.mid);
+  return { L, p, lt, w, Mf, short, long, rare, now, end, first, after: end.v - first.v, top, ss: service(T4, 15, 0, top).ss, s15: service(T4, 15, 0, top) };
+}
+/** Trave appoggiata con carichi moderati e la stessa trave con due incastri, come nell'esempio del programma. */
+export const LOADS = { free: { g1: 6, g2: 8, q: 8 }, fixed: { g1: 12, g2: 9, q: 17 } };
+
 export function solve() {
   const t = { Med: 120 * kNm, u: ultimate(T, 0), neg: ultimate(Tneg, 0), duct: ductility(T, 0) }, lt = longTerm(T), wT = whole(T, M.ne);
   const mfT = momentAt(T, wT, 0, M.fctm / 1.2), mfT2 = momentAt(T, wT, 0, M.fctm), sT = Object.fromEntries([['rara', 86], ['freq', 70], ['qp', 63]].map(([k, m]) => { const q = service(T, 15, 0, m * kNm); return [k, { ...q, m, w: crack(T, q, T.As) }]; }));
@@ -107,5 +155,5 @@ export function solve() {
   const p = Object.fromEntries([300, 900, 1800].map((n) => [n, ultimate(P, n * kN)])), lp = longTerm(P), wP = whole(P, M.ne), S = [['rara', 640, 92], ['freq', 570, 74], ['qp', 540, 66]];
   const sP = Object.fromEntries(S.map(([k, n, m]) => { const q = service(P, 15, n * kN, m * kNm); return [k, { ...q, n: 15, N: n, m, w: crack(P, q, 3 * a18), mdec: momentAt(P, wP, n * kN, 0), mf: momentAt(P, wP, n * kN, M.fctm / 1.2), mf2: momentAt(P, wP, n * kN, M.fctm) }]; }));
   const cP = [{ phi: 0, esh: 0, c: 1 }, { phi: lp.phi, esh: lp.tot, c: 0.5 }].map((o) => curvature(P, 540 * kN, 66 * kNm, sP.qp.mf2, o, sP.rara.m * kNm > sP.rara.mf2));
-  return { t, lt, wT, mfT, mfT2, sT, cT, p, pd: ductility(P, 900 * kN), dev: skewUltimate(900 * kN, 100, 60), lp, wP, sP, cP };
+  return { el: element(), f1: sagging(LOADS.free), f2: sagging(LOADS.fixed, true), t, lt, wT, mfT, mfT2, sT, cT, p, pd: ductility(P, 900 * kN), dev: skewUltimate(900 * kN, 100, 60), lp, wP, sP, cP };
 }

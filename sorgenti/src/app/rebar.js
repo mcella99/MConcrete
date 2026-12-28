@@ -2,6 +2,7 @@
 
 import { barArea } from '../engine/materials.js';
 import { polygonProps, pointInPolygon, regularPolygon } from '../engine/geometry.js';
+import { outerTie } from './runs.js';
 
 /** Corde interne alla sezione alla quota t: axis 'y' = retta orizzontale y = t, 'x' = verticale x = t. */
 export function chords(contours, t, axis = 'y') {
@@ -92,14 +93,81 @@ const roundRect = (x0, y0, x1, y1, r) => {
   return p;
 };
 
+// ---------------------------------------------------------------- bracci interni delle staffe
+
+/**
+ * Come sono fatti i bracci oltre ai due della staffa esterna: 'staffa' = staffe chiuse interne, due bracci alla volta,
+ * 'ganci' = un ferro dritto con un uncino a ogni estremo per ogni braccio. Senza una scelta vale il disegno di sempre:
+ * ganci con le barre sui quattro lati, staffa interna negli altri casi.
+ */
+export const innerTies = (s) => s.stirrups.inner || (s.bars.mode === 'perimeter' ? 'ganci' : 'staffa');
+
+/** Bracci 0..k-1 presi a coppie vicine, in modo simmetrico; se sono dispari quello di mezzo resta un gancio. */
+export function pairUp(k) {
+  const pairs = [], h = k >> 1; let i = 0;
+  for (; i + 1 < h; i += 2) pairs.push([i, i + 1], [k - 2 - i, k - 1 - i]);
+  if (i < h) pairs.push([i, k - 1 - i]);
+  return { pairs, hook: k % 2 ? h : null };
+}
+
+/** Gancio in asse fra due barre a e b = { u, v, d }: il braccio passa di fianco (sg), gira attorno a ognuna per 135 gradi e rientra. */
+function hookPath(a, b, fs, sg, tail) {
+  const out = [], q = 5, turn = (0.75 * Math.PI) / q, Ra = (a.d + fs) / 2, Rb = (b.d + fs) / 2, k = Math.SQRT1_2;
+  out.push([b.u - sg * k * (Rb + tail), b.v - k * Rb + k * tail]);
+  for (let i = q; i >= 0; i--) out.push([b.u + sg * Rb * Math.cos(i * turn), b.v - Rb * Math.sin(i * turn)]);
+  for (let i = 0; i <= q; i++) out.push([a.u + sg * Ra * Math.cos(i * turn), a.v + Ra * Math.sin(i * turn)]);
+  out.push([a.u - sg * k * (Ra + tail), a.v + k * Ra - k * tail]);
+  return out;
+}
+
+/**
+ * Bracci interni in una direzione: dir 'y' = verticali, 'x' = orizzontali. at = posizioni { lo, hi } dei bracci ai due
+ * estremi, ends(u) = [v0, v1] = quote in asse della staffa esterna. Ogni estremo prende la barra che trova li' o, se
+ * non c'e', il ramo della staffa. Aggiunge i percorsi a out e conta staffe interne e ganci.
+ */
+function innerLegs(out, bars, fs, dir, at, ends, how) {
+  const [ku, kv] = dir === 'y' ? ['x', 'y'] : ['y', 'x'], xy = (p) => (dir === 'y' ? p : p.map(([u, v]) => [v, u]).reverse());      // il verso di percorrenza non cambia
+  const grab = (u, v, sg) => {
+    let best = null;
+    for (const b of bars) { const g = Math.abs(sg * (v - b[kv]) - (b.d + fs) / 2), e = Math.abs(b[ku] - u); if (g < 12 && e < 6 && (!best || e < best.e)) best = { u: b[ku], v: v - (sg * (b.d + fs)) / 2, d: b.d, e }; }
+    return best || { u, v: v - sg * 1.5 * fs, d: 2 * fs };
+  };
+  const legs = at.map((t) => { const e0 = ends(t.lo), e1 = ends(t.hi); return e0 && e1 ? { a: grab(t.hi, e1[1], 1), b: grab(t.lo, e0[0], -1), u: (t.lo + t.hi) / 2, len: e1[1] - e0[0], v0: e0[0], v1: e1[1] } : null; }).filter(Boolean);
+  const mid = legs.reduce((t, l) => t + l.u, 0) / (legs.length || 1);
+  const hook = (l) => { out.hooks++; out.single[dir]++; out.paths.push({ pts: xy(hookPath(l.a, l.b, fs, l.u >= mid - 1e-6 ? 1 : -1, Math.min(Math.max(5 * fs, 50), 0.25 * l.len))), closed: false, tie: true, hook: true }); };
+  if (how === 'ganci') { legs.forEach(hook); return; }
+  const { pairs, hook: one } = pairUp(legs.length);
+  for (const [i, j] of pairs) {
+    const p = [legs[i], legs[j]].flatMap((l) => [l.a, l.b]), u0 = Math.min(...p.map((q) => q.u - (q.d + fs) / 2)), u1 = Math.max(...p.map((q) => q.u + (q.d + fs) / 2));
+    const v0 = Math.max(legs[i].v0, legs[j].v0), v1 = Math.min(legs[i].v1, legs[j].v1);
+    out.inside++; out.paths.push({ pts: xy(roundRect(u0, v0, u1, v1, Math.min(2.5 * fs, 25, (u1 - u0) / 3))), closed: true, inner: true });
+  }
+  if (one !== null) hook(legs[one]);
+}
+
+/** Posizioni di k bracci su una fila di ascisse interne: barre scelte in modo simmetrico o, se sono meno, parti uguali fra u0 e u1. */
+const legSpots = (row, k, u0, u1) => (row.length >= k ? tiedIndices(row.length, k).map((i) => row[i]) : Array.from({ length: k }, (_, i) => u0 + ((u1 - u0) * (i + 1)) / (k + 1)));
+
+/** Ferri di un lato con gli spigoli: «4φ24», oppure «2φ20 + 3φ16» se quelli interni hanno un altro diametro. */
+const rowText = (n, c, i) => (n === 2 || c === i ? `${n}φ${c}` : `2φ${c} + ${n - 2}φ${i}`);
+/** Lato inferiore delle barre sui quattro lati: { n, phiC, phiB }; se non e' diverso vale quello superiore. */
+export const lowSide = (p) => p.low || { n: p.nb, phiC: p.phiC, phiB: p.phiB };
+/** Barre sui quattro lati con sopra e sotto diversi, in parole; null se sono uguali. */
+export function sidesText(s) {
+  const p = s.bars.perimeter, q = p.low; if (s.bars.mode !== 'perimeter' || !q) return null;
+  return `sopra ${rowText(p.nb, p.phiC, p.phiB)}, sotto ${rowText(q.n, q.phiC, q.phiB)}${p.nh > 2 ? `, fianchi ${p.nh - 2}φ${p.phiH} per lato` : ''}`;
+}
+/** Bracci interni in parole: «1 staffa interna», «2 ganci»; vuoto se non ce ne sono. */
+export const innerText = (reb) => [reb.inside && `${reb.inside} ${reb.inside === 1 ? 'staffa interna' : 'staffe interne'}`, reb.hooks && `${reb.hooks} ${reb.hooks === 1 ? 'gancio' : 'ganci'}`].filter(Boolean).join(' e ');
+
 /**
  * Armatura completa della sezione.
  * Restituisce barre {x,y,d,A,g}, percorsi delle staffe in asse, nucleo confinato, bracci resistenti
- * nelle due direzioni e barre vincolate sui lati (per il coefficiente alfa).
+ * nelle due direzioni, staffe interne e ganci, barre vincolate sui lati (per il coefficiente alfa).
  */
 export function buildRebar(s, contours) {
-  const P = polygonProps(contours), st = s.stirrups, B = s.bars, cv = s.cover, fs = st.phi || 0, off = cv + fs;
-  const bars = [], paths = [], out = { bars, paths, legsX: 2, legsY: 2, xs: null, ys: null, core: null, messages: [] };
+  const P = polygonProps(contours), st = s.stirrups, B = s.bars, cv = s.cover, fs = st.phi || 0, tie = outerTie(s), off = cv + tie;
+  const bars = [], paths = [], out = { bars, paths, legsX: 2, legsY: 2, inside: 0, hooks: 0, single: { y: 0, x: 0 }, xs: null, ys: null, core: null, messages: [] };
   const mode = B.mode, g = s.shape, unset = cv === null;
 
   if (unset && mode !== 'free') {
@@ -132,17 +200,26 @@ export function buildRebar(s, contours) {
         for (const x of [a + off + l.phi / 2, b - off - l.phi / 2]) bars.push({ ...bar(x, y, l.phi, 'side'), layer: i });
       }
     });
-  } else if (mode === 'perimeter' && B.perimeter.nb !== null && B.perimeter.nh !== null && B.perimeter.phiC !== null) {
-    const p = B.perimeter, dc = p.phiC, xc = P.xmax - off - dc / 2, yc = P.ymax - off - dc / 2;
-    for (const [x, y] of [[-xc, -yc], [xc, -yc], [xc, yc], [-xc, yc]]) bars.push(bar(x, y, dc, 'corner'));
-    const xb = spread(-xc, xc, Math.max(2, p.nb)).slice(1, -1), yh = spread(-yc, yc, Math.max(2, p.nh)).slice(1, -1);
-    const yb = P.ymax - off - p.phiB / 2, xh = P.xmax - off - p.phiH / 2;
-    if (p.phiB !== null) for (const x of xb) bars.push(bar(x, yb, p.phiB, 'b'), bar(x, -yb, p.phiB, 'b'));
+  } else if (mode === 'perimeter' && [B.perimeter.nb, B.perimeter.nh, B.perimeter.phiC, lowSide(B.perimeter).n, lowSide(B.perimeter).phiC].every((v) => v !== null)) {
+    // sopra e sotto possono avere numero e diametri diversi, spigoli compresi; i due fianchi sono uguali
+    const p = B.perimeter, rows = [[1, { n: p.nb, phiC: p.phiC, phiB: p.phiB }], [-1, lowSide(p)]].map(([sg, q]) => { const xc = P.xmax - off - q.phiC / 2; return { sg, q, xc, yc: sg * (P.ymax - off - q.phiC / 2), xs: spread(-xc, xc, Math.max(2, q.n)).slice(1, -1) }; });
+    const [T, L] = rows;
+    for (const [x, r] of [[-L.xc, L], [L.xc, L], [T.xc, T], [-T.xc, T]]) bars.push(bar(x, r.yc, r.q.phiC, 'corner'));
+    const yh = spread(L.yc, T.yc, Math.max(2, p.nh)).slice(1, -1), xh = P.xmax - off - p.phiH / 2;
+    for (let i = 0; i < Math.max(T.xs.length, L.xs.length); i++) for (const r of rows) if (i < r.xs.length && r.q.phiB !== null) bars.push(bar(r.xs[i], r.sg * (P.ymax - off - r.q.phiB / 2), r.q.phiB, 'b'));
     if (p.phiH !== null) for (const y of yh) bars.push(bar(xh, y, p.phiH, 'h'), bar(-xh, y, p.phiH, 'h'));
-    const tb = tiedIndices(xb.length, st.tiesB).map((i) => xb[i]), th = tiedIndices(yh.length, st.tiesH).map((i) => yh[i]);
+    // legature: si scelgono sul lato con piu' barre; dall'altra parte prendono la barra piu' vicina o, se non c'e', la staffa
+    const big = L.xs.length >= T.xs.length ? L : T, few = big === L ? T : L, free = new Set(few.xs), reach = Math.min(100, 0.2 * (P.ymax - P.ymin));
+    const tb = tiedIndices(big.xs.length, st.tiesB).map((i) => {
+      const x = big.xs[i], o = [...free].reduce((m, v) => (Math.abs(v - x) <= reach && (m === null || Math.abs(v - x) < Math.abs(m - x) - 1e-6) ? v : m), null);
+      if (o !== null) free.delete(o);
+      return { x, o };
+    }), th = tiedIndices(yh.length, st.tiesH).map((i) => yh[i]);
     out.legsY = 2 + tb.length; out.legsX = 2 + th.length;
-    out.xs = [-xc, ...tb, xc]; out.ys = [-yc, ...th, yc];
-    out.tieX = tb; out.tieY = th;
+    // barre trattenute sui due lati; per il confinamento vale quello messo peggio
+    const held = [[big, tb.map((t) => t.x)], [few, tb.map((t) => t.o).filter((v) => v !== null).sort((a, b) => a - b)]].map(([r, v]) => [-r.xc, ...v, r.xc]), sq = (v) => v.reduce((t, x, i) => (i ? t + (x - v[i - 1]) ** 2 : 0), 0);
+    out.rows = held; out.xs = sq(held[1]) > sq(held[0]) + 1e-6 ? held[1] : held[0]; out.ys = [L.yc, ...th, T.yc];
+    out.tieX = tb.map(({ x, o }) => (big === L ? { lo: x, hi: o ?? x } : { lo: o ?? x, hi: x })); out.tieY = th.map((y) => ({ lo: y, hi: y }));
   } else if (mode === 'ring' && B.ring.n !== null && B.ring.phi !== null) {
     const R = g.type === 'circ' ? g.D / 2 : g.type === 'regpoly' ? g.R : Math.min(P.xmax - P.xmin, P.ymax - P.ymin) / 2;
     // nei poligoni il copriferro si misura dai lati, quindi dall'apotema
@@ -173,15 +250,23 @@ export function buildRebar(s, contours) {
 
   // ---- staffe: tracciato in asse e nucleo confinato ----
   if (fs > 0 && contours.length && !unset) {
-    const a = cv + fs / 2, rr = Math.min(2.5 * fs, 25);
+    const a = off - fs / 2, rr = Math.min(2.5 * fs, 25);
     if (g.type === 'circ' || g.type === 'regpoly') {
       const cs = g.type === 'circ' ? 1 : Math.cos(Math.PI / g.nv), R = (g.type === 'circ' ? g.D / 2 : g.R) - a / cs;
       const p = g.type === 'circ' ? regularPolygon(R, 180, true) : regularPolygon(R, g.nv);
       paths.push({ pts: p, closed: true }); out.core = [p];
       out.D0 = 2 * R * cs;
     } else if (g.type === 'poly' || g.type === 'trap') {
-      const p = offsetContour(contours[0], a);
+      const p = offsetContour(contours[0], a), how = innerTies(s);
       paths.push({ pts: p, closed: true }); out.core = [p, ...contours.slice(1).map((c) => offsetContour(c, a))];
+      out.legsY = Math.max(2, st.legsY || 2); out.legsX = Math.max(2, st.legsX || 2);
+      // bracci interni a distanze uguali, lunghi quanto il calcestruzzo che attraversano
+      for (const [dir, axis, k, kv, n] of [['y', 'x', 0, 1, out.legsY], ['x', 'y', 1, 0, out.legsX]]) {
+        if (n < 3) continue;
+        const u = p.map((q) => q[k]), edge = (t, lo) => bars.reduce((m, b) => { const v = b[k ? 'y' : 'x'], e = [Math.min(...p.map((q) => q[kv])), Math.max(...p.map((q) => q[kv]))][lo ? 0 : 1]; return Math.abs(v - t) < Math.abs(m - t) && Math.abs(v - t) < 60 && Math.abs(b[k ? 'x' : 'y'] - e) < b.d / 2 + fs + 8 ? v : m; }, Infinity);
+        const spots = legSpots([], n - 2, Math.min(...u), Math.max(...u)).map((t) => { const lo = edge(t, true), hi = edge(t, false); return { lo: lo === Infinity ? t : lo, hi: hi === Infinity ? t : hi }; });
+        innerLegs(out, bars, fs, dir, spots, (t) => chords([p], t, axis).reduce((m, c) => (!m || c[1] - c[0] > m[1] - m[0] ? c : m), null), how);
+      }
     } else {
       const ym = (P.ymin + P.ymax) / 2;
       const [x0, x1] = webInterval(s, contours, ym);
@@ -190,18 +275,17 @@ export function buildRebar(s, contours) {
         paths.push({ pts: roundRect(xa, ya, xb, yb, Math.min(rr, (xb - xa) / 2, (yb - ya) / 2)), closed: true });
         if (g.type === 'rect') out.core = [[[xa, ya], [xb, ya], [xb, yb], [xa, yb]]];
         if (g.type === 'box') paths.push({ pts: roundRect(x0 + g.tb - a, P.ymin + g.th - a, x1 - g.tb + a, P.ymax - g.th + a, Math.min(rr, 10)), closed: true });
-        if (out.tieX) {
-          for (const x of out.tieX) paths.push({ pts: [[x, ya], [x, yb]], closed: false, tie: true });
-          for (const y of out.tieY) paths.push({ pts: [[xa, y], [xb, y]], closed: false, tie: true });
-        } else {
+        const how = innerTies(s), add = (dir, at) => innerLegs(out, bars, fs, dir, at, () => (dir === 'y' ? [ya, yb] : [xa, xb]), how);
+        if (out.tieX) { add('y', out.tieX); add('x', out.tieY); }
+        else {
           out.legsY = Math.max(2, st.legsY || 2); out.legsX = Math.max(2, st.legsX || 2);
-          // bracci interni in corrispondenza delle barre inferiori piu' vicine
-          const low = bars.filter((b) => b.g === 'bottom').map((b) => b.x).sort((p, q) => p - q);
-          const at = (t) => { const x = xa + (xb - xa) * t; return low.length > 2 ? low.slice(1, -1).reduce((m, v) => (Math.abs(v - x) < Math.abs(m - x) ? v : m)) : x; };
-          const inner = []; for (let i = 1; i < out.legsY - 1; i++) inner.push(at(i / (out.legsY - 1)));
-          for (let i = 0, j = inner.length - 1; i <= j; i++, j--) {
-            if (i === j || inner[j] - inner[i] < 3 * fs) paths.push({ pts: [[inner[i], ya], [inner[i], yb]], closed: false, tie: true });
-            else { const dl = 9; paths.push({ pts: roundRect(inner[i] - dl, ya, inner[j] + dl, yb, Math.min(rr, (inner[j] - inner[i]) / 3)), closed: true, inner: true }); }
+          // bracci verticali sulle barre della prima fila inferiore, orizzontali su quelle di parete; nel cassone sono gia' le due staffe
+          const line = (pos, sg) => { const l = bars.filter((b) => b.g === pos), e = Math.max(...l.map((b) => sg * b.y)); return l.filter((b) => sg * b.y > e - 15 && b.x > xa && b.x < xb).map((b) => b.x).sort((p, q) => p - q).slice(1, -1); };
+          const low = line('bottom', -1), top = line('top', 1), side = [...new Set(bars.filter((b) => b.g === 'side').map((b) => Math.round(b.y * 10) / 10))].sort((p, q) => p - q);
+          const over = (x) => top.reduce((m, v) => (Math.abs(v - x) <= 40 && Math.abs(v - x) < Math.abs(m - x) ? v : m), Infinity);
+          if (g.type !== 'box') {
+            add('y', legSpots(low, out.legsY - 2, xa, xb).map((x) => { const t = over(x); return { lo: x, hi: t === Infinity ? x : t }; }));
+            add('x', legSpots(side, out.legsX - 2, ya, yb).map((y) => ({ lo: y, hi: y })));
           }
         }
         if (g.type === 'tee' || g.type === 'ell') paths.push({ pts: roundRect(-g.bf / 2 + a, P.ymax - g.hf + a, g.bf / 2 - a, yb, Math.min(rr, 12)), closed: true, flange: true });

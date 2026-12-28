@@ -75,7 +75,8 @@
      "nh": 3,
      "phiC": 18,
      "phiB": 18,
-     "phiH": 18
+     "phiH": 18,
+     "low": null
     },
     "ring": {
      "n": 8,
@@ -97,7 +98,9 @@
     "legsX": 2,
     "tiesB": 0,
     "tiesH": 0,
-    "spiral": false
+    "inner": null,
+    "spiral": false,
+    "runs": null
    },
    "loads": [
     {
@@ -193,6 +196,7 @@
     "EsE": 210000,
     "rh": 75,
     "t0": 30,
+    "phiFrom": "tab",
     "phiC": null,
     "eshC": null,
     "env": "ordinarie",
@@ -213,6 +217,7 @@
    },
    "member": {
     "type": "trave",
+    "len": null,
     "cd": "statico",
     "base": false,
     "zone": true,
@@ -226,7 +231,8 @@
     "T1": null,
     "TC": null,
     "Vg": 0,
-    "sle": true
+    "sle": true,
+    "defl": null
    }
   }
  ]

@@ -9,21 +9,26 @@ import { parseDxf, writeDxf } from '../io/dxf.js';
 import { openXlsx, writeXlsx } from '../io/xlsx.js';
 import { splitTable, loadsFromTable, loadsFromCells, unknownHeader, HEADER_HELP, loadHead, shownLoads } from '../app/loadtable.js';
 import { LOAD_TYPES, usedLoads, isService } from '../app/model.js';
+import { tiesText } from './beam.js';
 import { mergeLoads } from './loads.js';
 import { chartNM, chartMM, chartMK, chartCurv, dataMK, dataCurv, loadName } from './charts.js';
+import { chartDefl, sagOf } from './deflview.js';
 import { alongMoment } from '../engine/curvature.js';
 import { LIGHT } from './palette.js';
+import { elementScene, elementSide, shearDirs, VIEW } from './beam.js';
+import { hasRuns, runChoices, runsOf } from '../app/runs.js';
 import { V, sceneNode, selected, ultimateOf, axisOf } from './views.js';
 import { plain } from '../app/format.js';
 import { UNIT, shownIn } from '../app/units.js';
 import { refText, isBlank } from '../app/explain.js';
-import { barSummary } from '../app/rebar.js';
+import { barSummary, innerText, sidesText } from '../app/rebar.js';
+import { deflectionRows, endsName } from '../app/deflection.js';
 import { NOTICE } from '../app/notice.js';
-import { NOT_CHECKED, partOf } from '../app/scope.js';
+import { loadsOf, notChecked, partOf, usesElement } from '../app/scope.js';
 import { openDxf, openText, openAsk } from './dialogs.js';
 
 /** Messaggio dopo l'importazione: come in VcaSlu l'area delle barre resta nel calcestruzzo, e si puo' cambiare. */
-const sluMessage = (s, notes) => [notes.length ? notes.join(' ') : `Sezione «${s.name}» importata da VcaSlu.`, "Come in VcaSlu, l'area delle barre non è tolta dal calcestruzzo: si cambia in Criteri di calcolo.", s.loads.some(isService) ? 'Le sollecitazioni di esercizio sono nella parte «Sezione SLE».' : ''].filter(Boolean).join(' ');
+const sluMessage = (s, notes) => [notes.length ? notes.join(' ') : `Sezione «${s.name}» importata da VcaSlu.`, "Come in VcaSlu, l'area delle barre non è tolta dal calcestruzzo: si cambia in Criteri di calcolo.", s.loads.some(isService) ? 'Le sollecitazioni di esercizio sono nella parte «SLE».' : ''].filter(Boolean).join(' ');
 
 const EXT = '.mconcrete', OLD = '.armaslu';                     // fino alla 1.4.1 il programma si chiamava ArmaSLU: i suoi progetti si aprono ancora
 const PICK = [{ description: 'Progetto MConcrete', accept: { 'application/json': [EXT] } }];
@@ -138,13 +143,25 @@ async function loadLoads(file) {
   mergeLoads(q, false, info);
 }
 export async function exportLoads(kind) {
-  // ogni combinazione prende l'esito dalla sua parte, SLU o SLE
-  const s = section(), all = ['slu', 'sle'].map((p) => ensure(s, p)).filter((R) => !notReady(R)), of = (l) => all.find((R) => R.part === partOf(l)), head = [...loadHead(), 'Coefficiente', 'Esito'];
-  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length && !isBlank(l); return [l.name, LOAD_TYPES[l.type].label, ...shownLoads(l), has && Number.isFinite(q.ratio) ? { v: q.ratio, s: q.ok ? 'ok' : 'bad' } : '', has ? (q.ok ? 'verificata' : 'non verificata') : '']; });
+  // ogni combinazione prende l'esito dalla sua parte; quelle ultime dalla parte Elementi, se e' completa, perche' comprende il taglio
+  const s = section(), X = usesElement(s) ? ensure(s, 'ele') : null, all = [X && !notReady(X) ? X : ensure(s, 'slu'), ensure(s, 'sle')].filter((R) => !notReady(R)), of = (l) => all.find((R) => loadsOf(R.part) === partOf(l)), runs = hasRuns(s) ? runChoices(s) : null;
+  const head = [...loadHead(), ...(runs ? ['Tratto'] : []), 'Coefficiente', 'Esito'], atText = (l) => (partOf(l) === 'sle' ? '' : (runs.find(([k]) => k === (l.at || '')) || runs[l.at ? 1 : 0])[1]);
+  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length && !isBlank(l); return [l.name, LOAD_TYPES[l.type].label, ...shownLoads(l), ...(runs ? [atText(l)] : []), has && Number.isFinite(q.ratio) ? { v: q.ratio, s: q.ok ? 'ok' : 'bad' } : '', has ? (q.ok ? 'verificata' : 'non verificata') : '']; });
   if (kind === 'csv') { const c = (v) => { const t = typeof v === 'object' ? plain(v.v, 4) : typeof v === 'number' ? plain(v, 4) : String(v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }; download('\ufeff' + [head, ...rows].map((r) => r.map(c).join(';')).join('\r\n'), safe(s.name) + ' - sollecitazioni.csv', 'text/csv;charset=utf-8'); return; }
   const chk = all.length ? [['Verifica', 'Riferimento', 'Combinazione', 'Valore', 'Limite', 'Unità', 'Coefficiente', 'Esito'], ...all.flatMap((R) => R.all.map((q) => [q.label.replace(/[_^{}]/g, ''), q.ref ? refText(q.ref) : '', q.load != null ? loadName(R.loads[q.load].load, q.load) : '', num(q.value / shownIn(q.unit).k), num(q.limit / shownIn(q.unit).k), shownIn(q.unit).u, num(q.ratio), { v: q.ok ? 'sì' : q.advisory ? 'indicativa' : q.group === 'detail' ? 'limite non rispettato' : 'NO', s: q.ok ? 'ok' : q.advisory || q.group === 'detail' ? 'warn' : 'bad' }]))] : null;
-  const E = all.find((R) => R.part === 'sle'), cur = E && E.loads.some((l) => l.curv && l.curv.every((q) => q.ok)) ? curvSheet(E) : null, not = all.map((R) => NOT_CHECKED[R.part]).filter(Boolean);
-  download(await writeXlsx([{ name: 'Sollecitazioni', rows: [head, ...rows], widths: [24, 9, 11, 11, 11, 11, 11, 11, 13, 15], filter: true }, ...(chk ? [{ name: 'Verifiche', rows: chk, widths: [44, 52, 22, 12, 12, 9, 13, 21], formats: { 3: 'dec3', 4: 'dec3', 6: 'dec3' }, filter: true }] : []), ...(cur ? [cur] : []), { name: 'Avvertenza', rows: [['Avvertenza', ''], ...NOTICE, ...not.map((t) => ['Non verificati', t]), ...(cur && !s.opts.crackNtc ? [['Fessure', 'Metodo semplificato, non quello della norma: soglie con il solo calcestruzzo e αe = n.']] : [])], widths: [26, 160] }]), safe(s.name) + ' - verifiche.xlsx');
+  const E = all.find((R) => R.part === 'sle'), cur = E && E.loads.some((l) => l.curv && l.curv.every((q) => q.ok)) ? curvSheet(E) : null, not = all.map(notChecked).filter(Boolean);
+  download(await writeXlsx([{ name: 'Sollecitazioni', rows: [head, ...rows], widths: [24, 9, 11, 11, 11, 11, 11, 11, ...(runs ? [17] : []), 13, 15], filter: true }, ...(chk ? [{ name: 'Verifiche', rows: chk, widths: [44, 52, 22, 12, 12, 9, 13, 21], formats: { 3: 'dec3', 4: 'dec3', 6: 'dec3' }, filter: true }] : []), ...(all[0] === X && X.element ? [runSheet(X)] : []), ...(cur ? [cur] : []), ...(E && E.defl && E.defl.end ? [deflSheet(E.defl)] : []), { name: 'Avvertenza', rows: [['Avvertenza', ''], ...NOTICE, ...not.map((t) => ['Non verificati', t]), ...(cur && !s.opts.crackNtc ? [['Fessure', 'Metodo semplificato, non quello della norma: soglie con il solo calcestruzzo e αe = n.']] : [])], widths: [26, 160] }]), safe(s.name) + ' - verifiche.xlsx');
+}
+/** Foglio con le staffe di ogni tratto: posizione lungo l'elemento, passo, taglio e resistenza. */
+function runSheet(R) {
+  const E = R.element, dirs = shearDirs(R), c = (v) => (Number.isFinite(v) ? num(v / 10) : '');
+  const rows = E.spans.map((g) => { const r = g.run; return [r.name, num(g.z0 / 1000), num(g.z1 / 1000), r.phi || 0, r.phi > 0 ? num(r.s / 10) : '', r.reb.legsY, r.reb.legsX, r.phi > 0 ? innerText(r.reb) : '', g.n, ...dirs.flatMap((d) => { const u = r.use[d]; return u ? [num(Math.abs(u.h.V) / UNIT.F), num(r.bare[d].VRd / UNIT.F), r.on ? num(u.h.VRd / UNIT.F) : ''] : ['', '', '']; }), r.act.length ? (r.needs ? { v: 'sì', s: r.missing ? 'bad' : 'warn' } : 'no') : '', r.act.length ? { v: num(r.ratio), s: r.ok ? 'ok' : 'bad' } : '', r.phi > 0 ? c(r.sV) : '', r.phi > 0 ? c(r.sN) : '']; });
+  return { name: 'Staffe', rows: [['Tratto', 'Da [m]', 'A [m]', 'φ [mm]', 'Passo [cm]', 'Bracci verticali', 'Bracci orizzontali', 'Bracci interni', 'Numero', ...dirs.flatMap((d) => [`VEd,${d} [${UNIT.f}]`, `VRd,${d} solo cls [${UNIT.f}]`, `VRd,${d} con staffe [${UNIT.f}]`]), 'Servono staffe', 'Coefficiente', 'Passo max taglio [cm]', 'Passo max NTC [cm]'], ...rows], widths: [18, 9, 9, 8, 11, 16, 18, 26, 9, ...dirs.flatMap(() => [13, 20, 22]), 15, 13, 22, 20] };
+}
+/** Foglio con la freccia lungo la trave: momento, curvatura e deformata in venti intervalli uguali, dopo i dati di partenza. */
+function deflSheet(D) {
+  const p = D.p, unit = `[${UNIT.f}/m]`, walls = !!D.first, head = [['Vincoli', endsName(D.ends)], ['Luce [m]', num(D.L / 1000)], [`Peso proprio ${unit}`, num(p.self / UNIT.kF)], [`g1 ${unit}`, num(p.g1 / UNIT.kF)], [`g2 ${unit}`, num(p.g2 / UNIT.kF)], [`q ${unit}`, num(p.q / UNIT.kF)], ['ψ2', num(p.psi)], [`Quasi permanente ${unit}`, num(p.qp / UNIT.kF)], [`Rara ${unit}`, num(p.rare / UNIT.kF)], ['Freccia a lungo termine [mm]', num(D.f)], ['L/250 [mm]', num(D.limit)], ...(walls ? [['Freccia dopo i tramezzi [mm]', num(D.fw)], ['L/500 [mm]', num(D.limitW)]] : [])];
+  return { name: 'Freccia', rows: [['Dato', 'Valore'], ...head, ['', ''], ['x [m]', `M [${UNIT.m}]`, 'Fessurata', 'ζ', 'χ [10⁻³ 1/m]', 'Freccia subito [mm]', 'A lungo termine [mm]', ...(walls ? ['Dopo i tramezzi [mm]'] : [])], ...deflectionRows(D, 20).map((q) => [num(q.x / 1000), num(q.M / UNIT.M), q.cracked ? 'sì' : 'no', num(q.zeta), num(q.k * 1e6), num(q.now), num(q.v), ...(walls ? [num(q.v - q.first)] : [])])], widths: [32, 22, 11, 9, 15, 20, 22, 22] };
 }
 /** Foglio con la curvatura della sezione nelle combinazioni di esercizio, a breve e a lungo termine. */
 function curvSheet(R) {
@@ -159,7 +176,7 @@ const num = (v) => (Number.isFinite(v) ? Math.round(v * 1e5) / 1e5 : '∞');
 /** Legge gli appunti; se il browser non lo permette apre un riquadro in cui incollare. */
 export async function pasteClipboard(on) {
   try { const t = await navigator.clipboard.readText(); if (t && t.trim()) { on(t); return; } } catch { /* permesso negato: si passa al riquadro */ }
-  openText({ title: 'Incolla le sollecitazioni', hint: 'Colonne nell’ordine N, Mx, My, Vy, Vx, T, oppure con la riga di intestazione. Anche nome e tipo, se ci sono. Senza unità nelle intestazioni i numeri valgono in ' + `${UNIT.f} e ${UNIT.m}.`, ok: 'Aggiungi', on });
+  openText({ title: 'Incolla le sollecitazioni', hint: 'Colonne nell’ordine N, Mx, My, Vy, Vx, T, oppure con la riga di intestazione. Anche nome, tipo e tratto, se ci sono. Senza unità nelle intestazioni i numeri valgono in ' + `${UNIT.f} e ${UNIT.m}.`, ok: 'Aggiungi', on });
 }
 export async function copyText(t, msg) {
   try { await navigator.clipboard.writeText(t); toast(msg); } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); toast(ok ? msg : 'Copia non riuscita.', { error: !ok }); }
@@ -171,6 +188,9 @@ export async function copyText(t, msg) {
 export function drawing(kind, w, hh, over = {}) {
   const s = over.s || section(), R = over.R || result(), L = over.L !== undefined ? over.L : selected(), C = LIGHT, o = { w, h: hh, C, R, L };
   if (kind === 'section') return sceneNode(s, R, L, { ...o, show: over.show || S.prefs.view, id: over.id || 'x' + Math.random().toString(36).slice(2, 7) }).scene.node;
+  if (kind === 'elem') return elementScene({ ...o, s, view: over.view || V.cam || VIEW[R.element.column ? 'pilastro' : 'trave'], show: over.show || S.prefs.view3, sag: (over.show || S.prefs.view3).sag !== false ? sagOf(R) : null }).node;
+  if (kind === 'defl') return chartDefl(o).node;
+  if (kind === 'side') { const d = shearDirs(R); return elementSide({ ...o, dir: over.dir || (d.includes(V.dir) ? V.dir : d[0]) }).node; }
   if (kind === 'nm') { const ax = over.axis || axisOf(s, 'axisNM'); return chartNM({ ...o, axis: ax === 'd' && !(L && L.flex && L.flex.act) ? 'x' : ax }).node; }
   if (kind === 'mm') return chartMM({ ...o, L: L && L.flex ? L : ultimateOf(R, L) }).node;
   if (kind === 'curv') return chartCurv({ ...o, data: L ? dataCurv(R.section, R, L, over.time || (S.prefs.time === 'breve' ? 'breve' : 'lungo')) : null }).node;
@@ -191,7 +211,7 @@ async function toPng(svg, w, hh, k = 2.5) {
 }
 export async function exportImage(kind, how) {
   try {
-    const w = Math.max(640, V.w), hh = Math.max(380, V.h), svg = svgString(drawing(kind, w, hh)), name = safe(section().name) + { section: '', nm: ' - dominio N-M', mm: ' - dominio Mx-My', mk: ' - momento-curvatura', curv: ' - curvatura in esercizio' }[kind];
+    const w = Math.max(640, V.w), hh = Math.max(380, V.h), svg = svgString(drawing(kind, w, hh)), name = safe(section().name) + { section: '', nm: ' - dominio N-M', mm: ' - dominio Mx-My', mk: ' - momento-curvatura', curv: ' - curvatura in esercizio', elem: ' - elemento', side: ' - prospetto e taglio' }[kind];
     if (how === 'svg') { download(svg, name + '.svg', 'image/svg+xml'); return; }
     if (how === 'png') { download(await toPng(svg, w, hh), name + '.png'); return; }
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': toPng(svg, w, hh) })]); toast('Immagine copiata negli appunti.');
@@ -204,7 +224,7 @@ export function exportDxf() {
   const P = R.props, B = P.xmax - P.xmin, H = P.ymax - P.ymin, m = Math.max(B, H), hh = Math.max(12, Math.round(m / 25)), cm = (v) => plain(v / 10, 1), st = s.stirrups;
   const dims = [{ x1: P.xmin, y1: P.ymin, x2: P.xmax, y2: P.ymin, off: -m * 0.12, text: cm(B) }, { x1: P.xmin, y1: P.ymin, x2: P.xmin, y2: P.ymax, off: m * 0.12, text: cm(H) }];
   const g = s.shape; if (g.type === 'tee' && !g.flangeBottom) dims.push({ x1: -g.bw / 2, y1: P.ymax, x2: g.bw / 2, y2: P.ymax, off: m * 0.08, text: cm(g.bw) }, { x1: P.xmax, y1: P.ymax - g.hf, x2: P.xmax, y2: P.ymax, off: -m * 0.08, text: cm(g.hf) });
-  const notes = [s.name, `Barre: ${barSummary(R.bars)}`, st.phi > 0 && !R.onlyBars ? `Staffe: φ${st.phi}/${cm(st.s)}` : null, R.onlyBars ? null : `Copriferro ${cm(s.cover)} cm, ${s.concrete.existing ? 'calcestruzzo esistente' : s.concrete.cls}, ${s.steel.name}`].filter(Boolean).map((t, i) => ({ x: P.xmax + m * 0.18, y: P.ymax - hh * (1 + 1.8 * i), t, h: i ? hh : hh * 1.3 }));
+  const notes = [s.name, `Barre: ${sidesText(s) || barSummary(R.bars)}`, R.onlyBars ? null : hasRuns(s) ? `Staffe: ${runsOf(s).map((r) => `${r.name.toLowerCase()} ${tiesText(r)}${r.len > 0 ? ` (${plain(r.len / 1000, 2)} m)` : ''}`).join(', ')}` : st.phi > 0 ? `Staffe: φ${st.phi}/${cm(st.s)}${innerText(R.reb) ? `, ${innerText(R.reb)}` : ''}` : null, R.onlyBars ? null : `Copriferro ${cm(s.cover)} cm, ${s.concrete.existing ? 'calcestruzzo esistente' : s.concrete.cls}, ${s.steel.name}`].filter(Boolean).map((t, i) => ({ x: P.xmax + m * 0.18, y: P.ymax - hh * (1 + 1.8 * i), t, h: i ? hh : hh * 1.3 }));
   download(writeDxf({ contours: R.contours, bars: R.bars, tendons: R.tendons, paths: R.reb.paths, dims, notes, textHeight: hh }), safe(s.name) + '.dxf', 'image/vnd.dxf');
 }
 

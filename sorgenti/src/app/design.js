@@ -4,7 +4,7 @@
 import { barArea, steelMass } from '../engine/materials.js';
 import { makeSection, usedLoads, skipLoad } from './model.js';
 import { buildModel, analyze, flexRatio, stirrupRatio, confinementOf, shearGeometry, minTensionSteel, serviceRatio } from './analysis.js';
-import { barSummary, minClearance, buildRebar } from './rebar.js';
+import { barSummary, minClearance, buildRebar, lowSide } from './rebar.js';
 import { curvatureDuctilityDemand, requiredConfinement } from '../engine/checks.js';
 
 export const DESIGN_DEFAULTS = {
@@ -83,7 +83,7 @@ function designStirrups(s, opt) {
     if (n % 2) n++;
     s.stirrups.legsY = s.shape.type === 'box' ? 4 : n; s.stirrups.legsX = s.shape.type === 'box' ? 4 : 2;
   }
-  const maxTies = perim ? [s.bars.perimeter.nb - 2, s.bars.perimeter.nh - 2] : [0, 0];
+  const maxTies = perim ? [Math.max(s.bars.perimeter.nb, lowSide(s.bars.perimeter).n) - 2, s.bars.perimeter.nh - 2] : [0, 0];
   // direzioni in cui valgono le regole sulle staffe: quella principale, e l'altra se porta taglio
   const Mx = s.loads.some((l) => l.Mx), My = s.loads.some((l) => l.My), main = My && !Mx ? 'x' : 'y', dirs = ['y', 'x'].filter((k) => k === main || (My && Mx && s.loads.some((l) => l[k === 'y' ? 'Vy' : 'Vx'])));
   const d = shearGeometry(s, m0, main, 1).d;
@@ -151,7 +151,7 @@ async function designColumn(s0, opt, onProgress) {
   const AsMin = Math.max((0.1 * NEd) / fyd, (seis ? 0.01 : 0.003) * Ac), AsMax = 0.04 * Ac, phis = opt.phis.filter((d) => d >= 12);
   for (let i = 0; i < pats.length; i++) {
     const { nb, nh } = pats[i], n = 2 * nb + 2 * nh - 4;
-    const make = (c, b, h) => { const t = clone(s0); t.bars.mode = 'perimeter'; t.bars.perimeter = { nb, nh, phiC: c, phiB: b, phiH: h }; return t; };
+    const make = (c, b, h) => { const t = clone(s0); t.bars.mode = 'perimeter'; t.bars.perimeter = { nb, nh, phiC: c, phiB: b, phiH: h, low: null }; return t; };
     const okFlex = (t) => { const m = buildModel(t); return minClearance(m.bars).gap >= gapFor(t, Math.max(...m.bars.map((b) => b.d))) - 0.5 && passes(t, m, opt); };
     let lo = phis.findIndex((d) => n * barArea(d) >= AsMin), hit = -1;
     if (lo < 0) continue;

@@ -178,10 +178,11 @@ export function sectionScene(s, R, o) {
       R.bars.forEach((b) => { const key = b.g === 'side' ? 'side' + b.layer : b.layer; (by.get(key) || by.set(key, []).get(key)).push(b); });
       for (const v of by.values()) rows.push({ y: v.reduce((t, b) => t + b.y, 0) / v.length, x: Math.max(...v.map((b) => b.x)), t: s.bars.layers[v[0].layer].As > 0 ? `${fmt(v.reduce((t, b) => t + b.A, 0) / 100, 1)} cm^{2}` : barSummary(v) });
     } else {
-      const c = R.bars.filter((b) => b.g === 'corner'), hs = R.bars.filter((b) => b.g === 'h'), bs = R.bars.filter((b) => b.g === 'b'), eq = new Set(R.bars.map((b) => b.d)).size === 1;
-      const top = c.filter((b) => b.y > 0), bb = bs.filter((b) => b.y > 0);
-      if (top.length) rows.push({ y: top[0].y, x: Math.max(...top.map((b) => b.x)), t: eq ? barSummary(R.bars) : [barSummary(top), bb.length ? barSummary(bb) : ''].filter(Boolean).join('+') });
-      if (!eq && hs.length) rows.push({ y: 0, x: Math.max(...hs.map((b) => b.x)), t: barSummary(hs.filter((b) => b.x > 0)) });
+      // sopra e sotto diversi: un'etichetta per lato; uguali: bastano il lato superiore e un fianco, o il totale se il diametro e' uno solo
+      const c = R.bars.filter((b) => b.g === 'corner'), hs = R.bars.filter((b) => b.g === 'h'), low = s.bars.perimeter.low, all = !low && new Set(R.bars.map((b) => b.d)).size === 1;
+      const on = (sg) => { const a = c.filter((b) => sg * b.y > 0); if (a.length) rows.push({ y: a[0].y, x: Math.max(...a.map((b) => b.x)), t: barSummary(all ? R.bars : R.bars.filter((b) => b.g !== 'h' && sg * b.y > 0)).replace(/ \+ /g, '+') }); };
+      on(1); if (low) on(-1);
+      if (!all && hs.length) { const f = hs.filter((b) => b.x > 0); rows.push({ y: f[f.length >> 1].y, x: f[0].x, t: barSummary(f) }); }
     }
     rows.sort((a, b) => b.y - a.y);
     let last = -Infinity;

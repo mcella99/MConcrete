@@ -1,0 +1,271 @@
+{
+ "app": "MConcrete",
+ "format": 1,
+ "info": {
+  "title": "",
+  "author": "",
+  "client": "",
+  "notes": ""
+ },
+ "units": "cm",
+ "active": 0,
+ "sections": [
+  {
+   "name": "Trave con freccia",
+   "notes": "",
+   "kind": "retta",
+   "axis": "x",
+   "shape": {
+    "type": "rect",
+    "b": 300,
+    "h": 500
+   },
+   "concrete": {
+    "cls": "C25/30",
+    "fck": 25,
+    "gammaC": 1.5,
+    "alphaCC": 0.85,
+    "existing": false,
+    "fcm": 28,
+    "FC": 1.2,
+    "fcd": null,
+    "ec2": null,
+    "ecu": null
+   },
+   "steel": {
+    "name": "B450C",
+    "fyk": 450,
+    "ftk": 540,
+    "euk": 0.075,
+    "k": 1.15,
+    "Es": 200000,
+    "gammaS": 1.15,
+    "law": "epp",
+    "existing": false,
+    "FC": 1.2,
+    "fyd": null,
+    "eud": null
+   },
+   "tendonSteel": {
+    "name": "Trefolo",
+    "fyk": 1620,
+    "ftk": 1860,
+    "Es": 200000,
+    "gammaS": 1.15,
+    "fyd": null,
+    "eud": 0.01
+   },
+   "cover": 35,
+   "bars": {
+    "mode": "layers",
+    "layers": [
+     {
+      "pos": "top",
+      "n": 4,
+      "phi": 18
+     },
+     {
+      "pos": "bottom",
+      "n": 4,
+      "phi": 18
+     }
+    ],
+    "perimeter": {
+     "nb": 3,
+     "nh": 3,
+     "phiC": 18,
+     "phiB": 18,
+     "phiH": 18,
+     "low": null
+    },
+    "ring": {
+     "n": 8,
+     "phi": 20,
+     "dc": null
+    },
+    "contour": {
+     "phi": 16,
+     "step": 200
+    },
+    "free": []
+   },
+   "tendons": [],
+   "stirrups": {
+    "phi": 8,
+    "s": 200,
+    "sc": 100,
+    "legsY": 2,
+    "legsX": 2,
+    "tiesB": 0,
+    "tiesH": 0,
+    "inner": null,
+    "spiral": false,
+    "runs": {
+     "same": true,
+     "a": {
+      "phi": 8,
+      "s": 150,
+      "legsY": 2,
+      "legsX": 2,
+      "tiesB": 0,
+      "tiesH": 0,
+      "len": 1200
+     },
+     "b": {
+      "phi": 8,
+      "s": 150,
+      "legsY": 2,
+      "legsX": 2,
+      "tiesB": 0,
+      "tiesH": 0,
+      "len": 1200
+     }
+    }
+   },
+   "loads": [
+    {
+     "name": "Estremi",
+     "type": "SLU",
+     "N": 0,
+     "Mx": -145,
+     "My": 0,
+     "Vy": 170,
+     "Vx": 0,
+     "T": 0,
+     "at": "e"
+    },
+    {
+     "name": "Centro",
+     "type": "SLU",
+     "N": 0,
+     "Mx": 120,
+     "My": 0,
+     "Vy": 105,
+     "Vx": 0,
+     "T": 0,
+     "at": "c"
+    },
+    {
+     "name": "Rara, campata",
+     "type": "RARA",
+     "N": 0,
+     "Mx": 63,
+     "My": 0,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Freq., campata",
+     "type": "FREQ",
+     "N": 0,
+     "Mx": 50,
+     "My": 0,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Q.p., campata",
+     "type": "QP",
+     "N": 0,
+     "Mx": 45,
+     "My": 0,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Rara, incastro",
+     "type": "RARA",
+     "N": 0,
+     "Mx": -125,
+     "My": 0,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Freq., incastro",
+     "type": "FREQ",
+     "N": 0,
+     "Mx": -100,
+     "My": 0,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    },
+    {
+     "name": "Q.p., incastro",
+     "type": "QP",
+     "N": 0,
+     "Mx": -90,
+     "My": 0,
+     "Vy": 0,
+     "Vx": 0,
+     "T": 0
+    }
+   ],
+   "sel": 0,
+   "opts": {
+    "ref": "baricentro",
+    "xN": 0,
+    "yN": 0,
+    "path": "N",
+    "nMode": "unico",
+    "nHom": 15,
+    "nP": 6,
+    "EsE": 210000,
+    "rh": 75,
+    "t0": 30,
+    "phiFrom": "tab",
+    "phiC": null,
+    "eshC": null,
+    "env": "ordinarie",
+    "kt": 0.4,
+    "cotMin": 1,
+    "cotMax": 2.5,
+    "gammaQ": 1.5,
+    "onlyBars": false,
+    "tension": false,
+    "dg": 20,
+    "shift": false,
+    "details": true,
+    "net": true,
+    "crackNtc": true,
+    "plate": false,
+    "life": 50,
+    "coverTol": 10
+   },
+   "member": {
+    "type": "trave",
+    "len": 6000,
+    "cd": "statico",
+    "base": false,
+    "zone": true,
+    "lp": 3000,
+    "cantilever": false,
+    "L0x": 0,
+    "L0y": 0,
+    "second": "curvatura",
+    "phiEf": 0,
+    "q0": 3.9,
+    "T1": null,
+    "TC": null,
+    "Vg": 0,
+    "sle": true,
+    "defl": {
+     "ends": "ii",
+     "span": null,
+     "self": true,
+     "g1": 12,
+     "g2": 9,
+     "q": 17,
+     "psi": 0.3,
+     "walls": true,
+     "twice": false
+    }
+   }
+  }
+ ]
+}

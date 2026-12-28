@@ -1,7 +1,7 @@
 // Stato del programma: progetto aperto, sezione attiva, annulla/ripeti, salvataggio automatico
 // e risultati dell'analisi, ricalcolati a ogni modifica.
 
-import { PARTS, partOf, scoped, verify } from '../app/scope.js';
+import { PARTS, loadsOf, partOf, scoped, verify } from '../app/scope.js';
 import { newProject, parseProject, serializeProject, withId, isEmptySection } from '../app/project.js';
 import { makeSection } from '../app/model.js';
 import { UNIT, setForces } from '../app/units.js';
@@ -33,8 +33,8 @@ const files = (mode, fn) => new Promise((ok) => {
 });
 
 export const PREF_DEFAULTS = {
-  theme: 'auto', forces: 'kN', part: 'slu', panels: { kind: true, shape: true, bars: true, stirrups: true, mat: true, member: true, calc: false, sle: true, tendons: true, only: true }, groups: {},
-  view: { dims: true, labels: true, axes: false, stress: true, diagrams: true }, tab: 'section', tabE: 'section', time: 'lungo', tableH: 236, axisNM: 'x', axisMK: 'x', axisK: 'd', concretes: [], steels: [], design: {}, report: {}, updates: true, skip: '',
+  theme: 'auto', forces: 'kN', part: 'slu', panels: { kind: true, shape: true, bars: true, stirrups: true, mat: true, member: true, calc: false, sle: true, defl: true, tendons: true, only: true }, groups: {},
+  view: { dims: true, labels: true, axes: false, stress: true, diagrams: true }, tab: 'section', tabE: 'section', tabL: 'elem', view3: { dims: true, conc: true }, time: 'lungo', tableH: 236, axisNM: 'x', axisMK: 'x', axisK: 'd', concretes: [], steels: [], design: {}, report: {}, updates: true, skip: '',
 };
 
 export const S = {
@@ -46,8 +46,8 @@ export const S = {
 export const act = {};
 
 export const section = () => S.p.sections[S.p.active];
-/** Parte aperta: 'slu' o 'sle'. */
-export const part = () => (S.prefs.part === 'sle' ? 'sle' : 'slu');
+/** Parte aperta: 'slu', 'sle' o 'ele'. */
+export const part = () => (['sle', 'ele'].includes(S.prefs.part) ? S.prefs.part : 'slu');
 const slotOf = (s, p) => s.id + '|' + p;
 /** Risultato gia' calcolato di una sezione in una parte (di norma quella aperta). */
 export const result = (s = section(), p = part()) => { const q = S.results.get(slotOf(s, p)); return q ? q.R : null; };
@@ -68,7 +68,7 @@ function compute(s, p = part()) {
   const t = performance.now(), o = clone(s); let R;
   try { R = verify(o, p); } catch (e) { console.error(e); R = { part: p, errors: ['Calcolo non riuscito per questi dati: ' + e.message], todo: [], loads: [], checks: [], groups: [], ok: false }; }
   // i risultati si riferiscono alla copia analizzata, non ai dati che intanto possono cambiare
-  R.section = scoped(o);
+  R.section = scoped(o, p);
   S.results.set(key, { json, R });
   S.cost = performance.now() - t;
   return true;
@@ -85,13 +85,13 @@ function refresh() {
   idle();
 }
 let idleTimer = 0;
-/** Le altre sezioni e l'altra parte si calcolano una alla volta, a riposo, per mostrarne l'esito in alto. */
+/** Le altre sezioni e le altre parti si calcolano una alla volta, a riposo, per mostrarne l'esito in alto. */
 function idle() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => {
     const late = (q, p) => { const r = S.results.get(slotOf(q, p)); return !(q === section() && p === part()) && (!r || r.json !== JSON.stringify(q)); };
     let s = null, w = null;
-    for (const p of [part(), part() === 'slu' ? 'sle' : 'slu']) if ((s = S.p.sections.find((q) => late(q, p)))) { w = p; break; }
+    for (const p of [part(), ...PARTS.map(([k]) => k).filter((k) => k !== part())]) if ((s = S.p.sections.find((q) => late(q, p)))) { w = p; break; }
     if (s && compute(s, w)) { S.cost = Math.min(S.cost, 60); redraw(); }
   }, 250);
 }
@@ -141,11 +141,11 @@ export function duplicateSection(i) {
 export function removeSection(i) { update((_, p) => { p.sections.splice(i, 1); p.active = Math.max(0, Math.min(p.active > i ? p.active - 1 : p.active, p.sections.length - 1)); }); }
 export function activate(i) { touch((_, p) => { p.active = i; }); redraw(true); }
 const picked = new Map();
-/** Apre una parte. La sezione resta la stessa; ogni parte ricorda la sua combinazione scelta. */
+/** Apre una parte. La sezione resta la stessa; combinazioni ultime e di esercizio ricordano ognuna quella scelta. */
 export function setPart(p) {
   if (p === part() || !PARTS.some(([k, , , shut]) => k === p && !shut)) return;
-  const s = section(), was = s.loads[s.sel]; if (was && partOf(was) === part()) picked.set(slotOf(s, part()), s.sel);
-  const i = picked.get(slotOf(s, p)), own = s.loads.findIndex((l) => partOf(l) === p), at = i != null && s.loads[i] && partOf(s.loads[i]) === p ? i : own;
+  const s = section(), was = s.loads[s.sel], from = loadsOf(part()), to = loadsOf(p); if (was && partOf(was) === from) picked.set(slotOf(s, from), s.sel);
+  const i = picked.get(slotOf(s, to)), own = s.loads.findIndex((l) => partOf(l) === to), at = i != null && s.loads[i] && partOf(s.loads[i]) === to ? i : own;
   S.prefs.part = p; if (at >= 0) touch((q) => { q.sel = at; });
   setPrefs(() => {}); redraw(true);
 }

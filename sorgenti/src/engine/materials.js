@@ -101,6 +101,16 @@ const table = (T, rows, cols, r, c) => { const [i, a] = place(rows, r), [j, b] =
 /** Coefficiente di viscosita' fi(inf, t0), interpolato linearmente in h0 = 2 Ac/u [mm] e in t0 [giorni]. */
 export const creepCoefficient = (h0, t0 = 30, rh = 75) => table(CREEP[rh] || CREEP[75], CREEP_T, CREEP_H, t0, h0);
 
+/**
+ * Lo stesso coefficiente in funzione anche della resistenza media fcm [MPa], che le tabelle non considerano: e' la
+ * valutazione piu' precisa ammessa dal par. 11.2.10.7 delle NTC. Tempo infinito, cemento a indurimento normale.
+ * fi = hum str age; a1 e a2 correggono l'effetto dell'umidita' sopra 35 MPa e sotto valgono 1.
+ */
+export function creepByStrength(fcm, h0, t0 = 30, rh = 75) {
+  const a = Math.min(1, 35 / fcm), a1 = a ** 0.7, a2 = a ** 0.2, hum = (1 + ((1 - rh / 100) / (0.1 * Math.cbrt(h0))) * a1) * a2, str = 16.8 / Math.sqrt(fcm), age = 1 / (0.1 + t0 ** 0.2);
+  return { fcm, a1, a2, hum, str, age, phi: hum * str * age };
+}
+
 /** Ritiro per essiccamento, Tab. 11.2.Va, come accorciamento in per mille: una riga per ogni fck, una colonna per ogni umidita'. */
 const SHRINK = [[0.62, 0.58, 0.49, 0.3, 0.17, 0], [0.48, 0.46, 0.38, 0.24, 0.13, 0], [0.38, 0.36, 0.3, 0.19, 0.1, 0], [0.3, 0.28, 0.24, 0.15, 0.07, 0]];
 /** Ritiro a tempo infinito [11.2.6]: essiccamento kh ec0 [11.2.7] piu' autogeno 2,5 (fck - 10) 1e-6 [11.2.10]. Accorciamenti positivi. */

@@ -1,7 +1,7 @@
-// Parte «Sezione SLE»: tensioni, fessurazione e deformazione della sezione nelle combinazioni di esercizio.
+// Parte «SLE»: tensioni, fessurazione e deformazione della sezione nelle combinazioni di esercizio.
 // Qui stanno i calcoli; il risultato completo di una sezione lo compone analyzeService (analysis.js).
 
-import { creepCoefficient, shrinkageStrain } from '../engine/materials.js';
+import { creepCoefficient, creepByStrength, shrinkageStrain } from '../engine/materials.js';
 import { elasticAnalysis, crackWidth } from '../engine/elastic.js';
 import { tensionShare, serviceCurvature } from '../engine/curvature.js';
 import { CRACK_LIMITS, CRACK_LIMITS_SENSITIVE } from '../engine/checks.js';
@@ -10,10 +10,14 @@ import { isService } from './model.js';
 const kN = 1e3, kNm = 1e6;
 const actions = (l) => ({ N: l.N * kN, Mx: l.Mx * kNm, My: l.My * kNm });
 
-/** Viscosita' e ritiro a tempo infinito: dalle tabelle 11.2.V, VI e VII delle NTC, se non sono scritti nei dati. */
+/**
+ * Viscosita' e ritiro a tempo infinito: dalle tabelle 11.2.V, VI e VII delle NTC, se non sono scritti nei dati.
+ * Con opts.phiFrom = 'cls' la viscosita' dipende anche dalla classe del calcestruzzo: creep ne riporta i fattori.
+ */
 export function longTerm(s, m) {
   const o = s.opts, h0 = (2 * m.props.A) / m.props.perimeter, sh = shrinkageStrain(m.mat.concrete.fck, h0, o.rh);
-  return { h0, phi: o.phiC ?? creepCoefficient(h0, o.t0, o.rh), esh: o.eshC ?? sh.total, sh };
+  const creep = o.phiC == null && o.phiFrom === 'cls' ? creepByStrength(m.mat.concrete.fcm, h0, o.t0, o.rh) : null;
+  return { h0, phi: o.phiC ?? (creep ? creep.phi : creepCoefficient(h0, o.t0, o.rh)), esh: o.eshC ?? sh.total, sh, creep };
 }
 
 /**
@@ -36,7 +40,7 @@ export const crackLimit = (s, m, load) => { const t = m.tendons.length ? CRACK_L
  * opts.crackNtc = false il solo calcestruzzo, e nella formula di esm si usa ae = n del calcolo invece di Es/Ecm: e' il
  * modo semplificato di alcuni testi, che chi usa il programma puo' scegliere per confronto.
  */
-const uncracked = (s, m) => (s.opts.crackNtc ? m.def : { ...m.def, bars: [] });
+export const uncracked = (s, m) => (s.opts.crackNtc ? m.def : { ...m.def, bars: [] });
 
 /**
  * Decompressione e formazione delle fessure, combinazione per combinazione. k = [decompressione, fctm/1,2, fctm]: quote

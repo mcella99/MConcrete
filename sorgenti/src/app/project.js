@@ -3,6 +3,7 @@
 
 import { makeSection, setConcreteClass, setSteelGrade, fixKind, blankShape, blankLayers, FORMAT } from './model.js';
 import { CONCRETE_CLASSES, STEEL_GRADES, BAR_DIAMETERS, barArea } from '../engine/materials.js';
+import { newRuns } from './runs.js';
 import { parseSlu } from '../io/slu.js';
 import { UNIT } from './units.js';
 
@@ -17,7 +18,7 @@ export const withId = (s) => fixKind({ ...s, id: newId() });
  */
 export const emptySection = (name = 'Sezione 1') => makeSection({
   name, shape: blankShape('rect'), cover: null, stirrups: { phi: null, s: null, sc: null }, member: { lp: null }, loads: [{ name: 'SLU 1', type: 'SLU' }],
-  bars: { layers: blankLayers(), perimeter: { nb: null, nh: null, phiC: null, phiB: null, phiH: null }, ring: { n: null, phi: null }, contour: { phi: null, step: null } },
+  bars: { layers: blankLayers(), perimeter: { nb: null, nh: null, phiC: null, phiB: null, phiH: null, low: null }, ring: { n: null, phi: null }, contour: { phi: null, step: null } },
 });
 /** Primo nome libero: Sezione 1, Sezione 2, … */
 export const nextName = (sections) => { const used = new Set(sections.map((s) => s.name)); let n = 1; while (used.has(`Sezione ${n}`)) n++; return `Sezione ${n}`; };
@@ -30,7 +31,9 @@ export function newProject(sections) {
 }
 
 export function serializeProject(p) {
-  const { app, format, info, units, active, sections } = p;
+  const { app, info, units, active, sections } = p;
+  // formato 2 solo se serve: le versioni prima della 1.15 metterebbero sotto le stesse barre di sopra, senza dirlo
+  const format = sections.some((s) => s.bars.mode === 'perimeter' && s.bars.perimeter.low) ? 2 : 1;
   return JSON.stringify({ app, format, info, units, active, sections: sections.map(({ id, ...s }) => s) }, null, 1);
 }
 
@@ -108,7 +111,12 @@ export function sectionFromSlu(text, fileName = '') {
 // ---------------------------------------------------------------- modelli ed esempi
 
 /** Combinazioni di esercizio rara, frequente e quasi permanente: ogni voce [N, Mx, My]. */
+/** Staffe diverse agli estremi, uguali fra loro. */
+const ends = (s, a) => { const r = newRuns(s.stirrups); s.stirrups.runs = { same: true, a: { ...r.a, ...a }, b: { ...r.a, ...a } }; return s; };
 const sle = (r, f, q, of = '') => [['Rara', 'RARA', r], ['Freq.', 'FREQ', f], ['Q.p.', 'QP', q]].map(([name, type, [N, Mx, My = 0]]) => ({ name: of ? `${name}, ${of}` : name, type, N, Mx, My }));
+
+/** Trave 30×50 di 6 m con staffe a tratti, per due esempi: taglio nella parte Elementi, freccia nella parte SLE. */
+const longBeam = (name, defl, service) => ends(makeSection({ name, kind: 'retta', cover: 35, bars: { layers: [{ pos: 'top', n: 4, phi: 18 }, { pos: 'bottom', n: 4, phi: 18 }] }, stirrups: { phi: 8, s: 200 }, member: { type: 'trave', len: 6000, defl }, loads: [{ name: 'Estremi', type: 'SLU', Mx: -145, Vy: 170, at: 'e' }, { name: 'Centro', type: 'SLU', Mx: 120, Vy: 105, at: 'c' }, ...service] }), { len: 1200, s: 150 });
 
 export const TEMPLATES = [
   { id: 'trave', label: 'Trave rettangolare', hint: 'Flessione retta, 30×50 cm', shape: 'rect', make: () => makeSection({ name: 'Trave 30×50', loads: [{ name: 'SLU 1', type: 'SLU', Mx: 100 }, ...sle([0, 72], [0, 58], [0, 52])] }) },
@@ -124,4 +132,9 @@ export const EXAMPLES = [
   { id: 'es-retta', label: 'Flessione retta: trave 30×50', hint: 'N = 0, campata e appoggio', make: () => makeSection({ name: 'Trave 30×50', kind: 'retta', cover: 35, bars: { layers: [{ pos: 'top', n: 5, phi: 18 }, { pos: 'bottom', n: 4, phi: 18 }] }, loads: [{ name: 'Campata', type: 'SLU', Mx: 120 }, { name: 'Appoggio', type: 'SLU', Mx: -145 }, ...sle([0, 86], [0, 70], [0, 63], 'campata'), ...sle([0, -104], [0, -84], [0, -76], 'appoggio')] }) },
   { id: 'es-presso', label: 'Pressoflessione retta: pilastro 40×40', hint: 'N e Mx: lo stesso momento con tre N diversi', make: () => makeSection({ name: 'Pilastro 40×40', kind: 'presso', shape: { type: 'rect', b: 400, h: 400 }, cover: 35, bars: { mode: 'perimeter', perimeter: { nb: 3, nh: 3, phiC: 18, phiB: 18, phiH: 18 } }, stirrups: { phi: 8, s: 200, sc: 100, tiesB: 1, tiesH: 1 }, member: { type: 'pilastro', L0x: 3000, L0y: 3000 }, loads: [{ name: 'N minimo', type: 'SLU', N: 300, Mx: 130 }, { name: 'N medio', type: 'SLU', N: 900, Mx: 130 }, { name: 'N massimo', type: 'SLU', N: 1800, Mx: 130 }, ...sle([640, 92], [570, 74], [540, 66])] }) },
   { id: 'es-deviata', label: 'Pressoflessione deviata: pilastro 40×60', hint: 'N, Mx e My insieme', make: () => makeSection({ name: 'Pilastro 40×60', kind: 'deviata', shape: { type: 'rect', b: 400, h: 600 }, concrete: { cls: 'C28/35', fck: 28 }, cover: 35, bars: { mode: 'perimeter', perimeter: { nb: 3, nh: 4, phiC: 20, phiB: 18, phiH: 18 } }, stirrups: { phi: 8, s: 180, sc: 80, tiesB: 1, tiesH: 2 }, member: { type: 'pilastro', L0x: 3000, L0y: 3000 }, loads: [{ name: 'Mx prevalente', type: 'SLU', N: 1200, Mx: 280, My: 80 }, { name: 'My prevalente', type: 'SLU', N: 650, Mx: -150, My: 140 }, { name: 'Gravitazionale', type: 'SLU', N: 1900, Mx: 60, My: 40 }, ...sle([850, 195, 55], [780, 158, 45], [750, 142, 40])] }) },
+  // parte SLE con la freccia: i momenti di esercizio sono quelli degli stessi carichi, pL²/24 in campata e pL²/12 agli incastri
+  { id: 'es-trave-freccia', part: 'sle', label: 'Freccia: trave 30×50 di 6 m', hint: 'Tensioni, fessure e freccia dai carichi, 3D', make: () => longBeam('Trave con freccia', { ends: 'ii', g1: 12, g2: 9, q: 17, psi: 0.3, walls: true }, [...sle([0, 63], [0, 50], [0, 45], 'campata'), ...sle([0, -125], [0, -100], [0, -90], 'incastro')]) },
+  // parte Elementi: lunghezza, staffe a tratti e taglio
+  { id: 'es-trave-ele', part: 'ele', label: 'Elemento: trave 30×50 con staffe a tratti', hint: 'M e V agli estremi e al centro, 3D', make: () => longBeam('Trave con staffe a tratti', null, [...sle([0, 86], [0, 70], [0, 63], 'campata'), ...sle([0, -104], [0, -84], [0, -76], 'appoggio')]) },
+  { id: 'es-pilastro-ele', part: 'ele', label: 'Elemento: pilastro 40×40 con staffe a tratti', hint: 'N, M e V insieme, 3D', make: () => ends(makeSection({ name: 'Pilastro con staffe a tratti', kind: 'deviata', shape: { type: 'rect', b: 400, h: 400 }, cover: 35, bars: { mode: 'perimeter', perimeter: { nb: 3, nh: 3, phiC: 18, phiB: 18, phiH: 18 } }, stirrups: { phi: 8, s: 200, tiesB: 1, tiesH: 1 }, member: { type: 'pilastro', len: 3200, L0x: 3200, L0y: 3200 }, loads: [{ name: 'N minimo', type: 'SLU', N: 500, Mx: 80, My: 40, Vy: 50, Vx: 25 }, { name: 'N massimo', type: 'SLU', N: 1200, Mx: 60, My: 30, Vy: 40, Vx: 20 }, ...sle([850, 43, 21], [700, 35, 17], [640, 32, 16])] }), { len: 600, s: 100 }) },
 ];

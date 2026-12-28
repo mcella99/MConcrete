@@ -8,11 +8,13 @@ import { elasticAnalysis, sectionProperties, clipContours } from '../engine/elas
 import {
   GAMMA_RD, makeCheck, shearPlain, shearTruss, circularShearSection, torsionSection, shearTorsion,
   confinementRect, confinementCirc, curvatureDuctilityDemand, requiredConfinement, slenderness, nominalCurvatureE2,
-  anchorageLength, bondStrength, diagonalLimit, minimumCover,
+  anchorageLength, bondStrength, diagonalLimit, minimumCover, requiredStirrups,
 } from '../engine/checks.js';
 import { sectionContours, shapeErrors, materialsOf, referencePoint, LOAD_TYPES, kindOf, usedLoads, leftOut, todo, skipLoad, isService } from './model.js';
 import { serviceStages, serviceItems, serviceRatio, crackLimit, crackHistory, curvatures, longTerm } from './service.js';
-import { buildRebar, chordWidth } from './rebar.js';
+import { deflectionOf, deflectionReady } from './deflection.js';
+import { buildRebar, chordWidth, lowSide } from './rebar.js';
+import { hasRuns, runsOf, onRun, atRun, outerTie, todoElement } from './runs.js';
 import { fmt, sig } from './format.js';
 import { sM, tM } from './units.js';
 
@@ -22,7 +24,7 @@ export const dissipative = (mem) => mem.cd === 'A' || mem.cd === 'B';
 /** Gruppi di verifiche; il primo prende il nome dal tipo scelto (flessione retta, pressoflessione retta o deviata). */
 export const GROUPS = {
   flex: 'Flessione', shear: 'Taglio e torsione', capacity: 'Gerarchia delle resistenze', stress: 'Tensioni in esercizio', crack: 'Fessurazione',
-  stab: 'Snellezza', duct: 'Duttilità e confinamento', detail: 'Limiti normativi',
+  defl: 'Freccia', stab: 'Snellezza', duct: 'Duttilità e confinamento', detail: 'Limiti normativi',
 };
 
 /** Sezione del motore di calcolo e grandezze geometriche di base. */
@@ -32,13 +34,15 @@ export function buildModel(s) {
   const onlyBars = s.opts.onlyBars;
   const contours = onlyBars ? [] : sectionContours(s);
   const reb = buildRebar(s, contours);
+  // ogni tratto dell'elemento ha le sue staffe; senza tratti ce n'e' uno solo, con quelle della sezione
+  const runs = onlyBars ? [] : hasRuns(s) ? runsOf(s).map((r) => ({ ...r, reb: buildRebar(atRun(s, r), contours) })) : runsOf(s).map((r) => ({ ...r, reb }));
   const props = onlyBars ? barProps(reb.bars) : polygonProps(contours);
   const ref = referencePoint(s, props);
   const tendons = (s.tendons || []).filter((t) => t.A > 0);
   const mat = materialsOf(s);
   const def = { contours, bars: reb.bars, tendons, ref, net: !!s.opts.net, ...mat };
   const sec = onlyBars ? null : new Section(def);
-  return { errors, contours, reb, bars: reb.bars, tendons, props, ref, mat, sec, def, onlyBars };
+  return { errors, contours, reb, runs, bars: reb.bars, tendons, props, ref, mat, sec, def, onlyBars };
 }
 
 function barProps(bars) {
@@ -94,7 +98,7 @@ function barCovers(s, m) {
 }
 
 /** Copriferro vero delle staffe (o delle barre, se non ci sono staffe), ricavato dalla posizione delle barre. */
-const realCover = (s, m) => Math.max(0, Math.min(...barCovers(s, m)) - (s.stirrups.phi || 0));
+const realCover = (s, m) => Math.max(0, Math.min(...barCovers(s, m)) - outerTie(s));
 
 const flanged = (g) => g.type === 'tee' || g.type === 'ell' || g.type === 'dt';
 /**
@@ -162,31 +166,36 @@ function torsionOf(s, m) {
  * Passi delle staffe da controllare a taglio e torsione. Negli elementi dissipativi il passo cambia fra la
  * zona dissipativa e il resto: nel pilastro il taglio e' costante e contano entrambi; per la trave verificata
  * in zona dissipativa conta anche il tratto adiacente e, in CD"A" con il sisma, le bielle della zona sono a
- * 45 gradi (par. 7.4.4.1.1). here = tratto in cui si verifica la presso-flessione.
+ * 45 gradi (par. 7.4.4.1.1). here = tratto in cui si verifica la presso-flessione. Con le staffe a tratti (runs.js)
+ * i casi sono i tratti a cui la combinazione si riferisce.
  */
-function stirrupCases(s, quake) {
+function stirrupCases(s, m, quake, load) {
   const st = s.stirrups, mem = s.member, { cotMin, cotMax } = s.opts, col = mem.type === 'pilastro';
-  const run = { s: st.s, cotMin, cotMax, zone: null, here: true };
+  if (hasRuns(s)) return m.runs.filter((r) => onRun(load, r.key)).map((r) => ({ run: r.key, phi: r.phi, s: r.s, legsY: r.reb.legsY, legsX: r.reb.legsX, cotMin, cotMax, zone: null, here: true }));
+  const run = { run: 'u', phi: st.phi, s: st.s, legsY: m.reb.legsY, legsX: m.reb.legsX, cotMin, cotMax, zone: null, here: true };
   if (!dissipative(mem) || !(st.sc > 0) || !(col || (mem.type === 'trave' && mem.zone))) return [run];
   const c45 = !col && mem.cd === 'A' && quake;
-  return [{ ...run, zone: false, here: col }, { s: st.sc, cotMin: c45 ? 1 : cotMin, cotMax: c45 ? 1 : cotMax, zone: true, here: true, c45 }];
+  return [{ ...run, zone: false, here: col }, { ...run, s: st.sc, cotMin: c45 ? 1 : cotMin, cotMax: c45 ? 1 : cotMax, zone: true, here: true, c45 }];
 }
 
 /**
  * Taglio in direzione dir; sign = lembo compresso, quake = domanda sismica. Con due passi delle staffe si
- * restituisce il tratto meno resistente (s, zone), con l'altro in other; cotHere serve alla traslazione dei momenti.
+ * restituisce il tratto meno resistente (s, zone), con l'altro in other; con le staffe a tratti all li contiene tutti.
+ * Ogni caso porta con se' anche la verifica del solo calcestruzzo (bare) e se le staffe servono (needs), par. 4.1.2.3.5.1.
+ * cotHere serve alla traslazione dei momenti.
  */
 function shearCheck(s, m, mat, load, dir, V, sign, quake = false) {
-  const st = s.stirrups, G = shearGeometry(s, m, dir, sign), Ac = m.props.A, sigCp = (load.N * kN) / Ac;
-  const fyd = mat.steel.fyd, legs = G.round ? 2 : dir === 'y' ? m.reb.legsY : m.reb.legsX;
-  const rate = (q) => ({ dir, V, d: G.d, bw: G.bw, legs, sigCp, G, ...q, ratio: V === 0 ? 0 : q.VRd > 0 ? Math.abs(V) / q.VRd : Infinity });
-  if (!(st.phi > 0) || !(st.s > 0)) return rate({ plain: true, ...shearPlain({ c: mat.concrete, bw: G.bw, d: G.d, Asl: G.Asl, sigCp }) });
-  const all = stirrupCases(s, quake).map((k) => {
-    const aw = (legs * barArea(st.phi)) / k.s;
-    return rate({ aw, s: k.s, zone: k.zone, here: k.here, c45: k.c45, ...shearTruss({ c: mat.concrete, bw: G.bw, d: G.d, aw, fyd, sigCp: Math.max(0, sigCp), cotMin: k.cotMin, cotMax: k.cotMax, eff: G.eff }) });
+  const G = shearGeometry(s, m, dir, sign), Ac = m.props.A, sigCp = (load.N * kN) / Ac, fyd = mat.steel.fyd;
+  const bare = shearPlain({ c: mat.concrete, bw: G.bw, d: G.d, Asl: G.Asl, sigCp }), needs = Math.abs(V) > bare.VRd * (1 + 1e-6);
+  const all = stirrupCases(s, m, quake, load).map((k) => {
+    const legs = G.round ? 2 : dir === 'y' ? k.legsY : k.legsX, rate = (q) => ({ dir, V, d: G.d, bw: G.bw, legs, sigCp, G, run: k.run, phi: k.phi, bare, needs, ...q, ratio: V === 0 ? 0 : q.VRd > 0 ? Math.abs(V) / q.VRd : Infinity });
+    if (!(k.phi > 0) || !(k.s > 0)) return rate({ plain: true, here: k.here, ...bare });
+    const aw = (legs * barArea(k.phi)) / k.s, t = shearTruss({ c: mat.concrete, bw: G.bw, d: G.d, aw, fyd, sigCp: Math.max(0, sigCp), cotMin: k.cotMin, cotMax: k.cotMax, eff: G.eff });
+    // poche staffe non tolgono la resistenza che il calcestruzzo ha da solo; le bielle restano comunque un limite. Con il sisma vale solo il traliccio
+    return rate({ aw, s: k.s, zone: k.zone, here: k.here, c45: k.c45, ...t, weak: !quake && t.VRsd < bare.VRd, VRd: quake ? t.VRd : Math.min(t.VRcd, Math.max(t.VRsd, bare.VRd)) });
   });
-  const worst = all.reduce((b, q) => (q.VRd < b.VRd ? q : b));
-  return { ...worst, other: all.find((q) => q !== worst) || null, cotHere: Math.max(...all.filter((q) => q.here).map((q) => q.cot)) };
+  const worst = all.reduce((b, q) => (q.VRd < b.VRd ? q : b)), cots = all.filter((q) => q.here).map((q) => (q.plain ? 2 : q.cot)); // senza staffe le fessure sono a 45 gradi: a1 = 0,9·d
+  return { ...worst, all, other: hasRuns(s) ? null : all.find((q) => q !== worst) || null, cotHere: cots.length ? Math.max(...cots) : 0 };
 }
 
 /**
@@ -202,14 +211,14 @@ export function ulsShear(s, m, mat, load) {
   for (const [dir, V, sg] of VV) {
     const h = shear[dir] = shearCheck(s, m, mat, load, dir, V * kN, sg, quake);
     ratio = Math.max(ratio, h.ratio);
-    if (s.opts.shift && h.V !== 0 && !h.plain) eff[dir === 'y' ? 'dMx' : 'dMy'] = (Math.abs(h.V) * 0.9 * h.d * h.cotHere) / 2;
+    if (s.opts.shift && h.V !== 0 && h.cotHere > 0) eff[dir === 'y' ? 'dMx' : 'dMy'] = (Math.abs(h.V) * 0.9 * h.d * h.cotHere) / 2;
   }
   const T = Math.abs(load.T || 0) * kNm;
   if (T > 0) {
     const tors = torsionOf(s, m);
     if (tors && st.phi > 0 && st.s > 0) {
       const h = Object.values(shear).reduce((b, q) => (q.ratio > b.ratio ? q : b));
-      const all = stirrupCases(s, quake).map((k) => ({
+      const all = stirrupCases(s, m, quake, load).map((k) => ({
         ...shearTorsion({
           c: mat.concrete, bw: h.bw, d: h.d, V: Math.abs(h.V), T, nLegs: h.legs, Aleg: barArea(st.phi), s: k.s, fyd: mat.steel.fyd, tors,
           sigCp: Math.max(0, h.sigCp), cotMin: k.cotMin, cotMax: k.cotMax,
@@ -346,6 +355,7 @@ function skewSection(sec, { id, axis }) {
 function prepare(given, lock) {
   // il tipo di verifica decide quali componenti contano: da qui in poi le altre valgono zero
   const kind = kindOf(given), s = { ...given, loads: usedLoads(given, kind) }, m = buildModel(s), left = leftOutText(given, kind), miss = todo(given);
+  if (lock.element) { const has = new Set(miss.map((q) => q.id)); miss.push(...todoElement(given).filter((q) => !has.has(q.id))); }
   if (lock.existing && (given.concrete.existing || given.steel.existing)) miss.unshift({ id: 'mat', text: 'I materiali sono di una struttura esistente: questa verifica è in via di sviluppo.' });
   if (lock.prestress && given.tendons.length) miss.unshift({ id: 'tendons', text: 'La sezione contiene cavi da precompressione: questa verifica è in via di sviluppo.' });
   if (lock.onlyBars && given.opts.onlyBars) miss.unshift({ id: 'only', text: 'La sezione ha solo barre, senza calcestruzzo: questo calcolo è in via di sviluppo.' });
@@ -400,8 +410,9 @@ export function analyze(given, lock = {}) {
       if (mem.type === 'pilastro' && load.type === 'SLV' && (mem.cd === 'A' || mem.cd === 'B') && load.N > 0) {
         add('flex', 'nu', 'Compressione normalizzata ν_{d}', '7.4.4.2.1', (load.N * kN) / (m.props.A * c.fcd), mem.cd === 'A' ? 0.55 : 0.65, '<=', '');
       }
-      for (const h of Object.values(L.shear)) if (h.V !== 0) {
-        add('shear', 'V' + h.dir, round ? 'Taglio risultante' : `Taglio V_{${h.dir}}`, h.plain ? '[4.1.23]' : '[4.1.29]', Math.abs(h.V) / kN, h.VRd / kN, '<=', 'kN', { h });
+      const many = hasRuns(s), runName = (k) => m.runs.find((r) => r.key === k).name.toLowerCase();
+      for (const w of Object.values(L.shear)) if (w.V !== 0) for (const h of many ? w.all : [w]) {
+        add('shear', 'V' + h.dir + (many ? '~' + h.run : ''), (round ? 'Taglio risultante' : `Taglio V_{${h.dir}}`) + (many ? `, ${runName(h.run)}` : ''), h.plain || h.weak ? '[4.1.23]' : '[4.1.29]', Math.abs(h.V) / kN, h.VRd / kN, '<=', 'kN', { h, run: h.run });
       }
       for (const a of later) add(...a);
     } else if (!shut) {
@@ -487,12 +498,13 @@ function onlyBarsResult(s, R) {
 }
 
 /**
- * Parte «Sezione SLE»: tensioni e fessure con il loro esito, e curvatura della sezione. La curvatura non ha un limite
- * di norma: quelli della Circolare riguardano la freccia dell'elemento. Le combinazioni ultime restano fuori.
+ * Parte «SLE»: tensioni e fessure con il loro esito, curvatura della sezione e, se richiesta, freccia della trave. La
+ * curvatura non ha un limite di norma: quelli della Circolare riguardano la freccia. Le combinazioni ultime restano fuori.
+ * La freccia ha i suoi carichi: con quelli si puo' verificare anche da sola, senza combinazioni di esercizio.
  */
 export function analyzeService(given, lock = {}) {
   const { kind, s, m, miss: all, left } = prepare(given, lock), miss = all.filter((q) => q.id !== 'stirrups');
-  if (!given.loads.some(isService)) miss.push({ id: 'loads', text: 'Scrivi le sollecitazioni di esercizio: combinazioni rara, frequente e quasi permanente.' });
+  if (!given.loads.some(isService) && !deflectionReady(given)) miss.push({ id: 'loads', text: 'Scrivi le sollecitazioni di esercizio: combinazioni rara, frequente e quasi permanente.' });
   if (m.errors.length) return { ...m, kind, todo: miss, ok: false, loads: [], checks: [], groups: [], unmet: [] };
   const R = { ...m, kind, todo: miss, loads: [], checks: [], warnings: [left, ...m.reb.messages].filter(Boolean) };
   if (miss.length) return { ...R, ok: false, groups: [], failed: [], unmet: [], ratio: 0 };
@@ -511,8 +523,23 @@ export function analyzeService(given, lock = {}) {
   });
   if (!m.bars.length) R.warnings.push('Nessuna armatura inserita: senza barre le fessure non si possono limitare.');
   if (s.opts.tension) R.warnings.push('Le tensioni sono calcolate con il calcestruzzo reagente a trazione. La Circolare (C4.1.2.2.5) lo trascura: togli l’opzione nei «Criteri di esercizio» per la verifica usuale.');
+  deflectionChecks(s, m, R);
   finish(R);
   return R;
+}
+
+/** Freccia della trave: ha i suoi carichi e i suoi vincoli, non dipende dalle combinazioni scritte nella tabella. */
+function deflectionChecks(s, m, R) {
+  const D = deflectionOf(s, m); if (!D) return;
+  R.defl = D;
+  if (!D.todo) {
+    const ref = 'C4.1.2.2.2', most = (v) => (D.failed ? Infinity : v), add = (id, label, r, v, limit, unit) => R.checks.push(makeCheck(id, label, r, v, limit, '<=', unit, { group: 'defl', load: null }));
+    add('f250', 'Freccia a lungo termine', ref, most(D.f), D.limit, 'mm');
+    if (s.member.defl.walls) add('f500', 'Freccia dopo i tramezzi', ref, most(D.fw), D.limitW, 'mm');
+    if (!D.failed && D.sigS > 0) add('fss', 'Acciaio, combinazione rara della freccia', '[4.1.17]', D.sigS, 0.8 * m.mat.steel.fyk, 'MPa');
+    if (!s.loads.some((l) => isService(l) && ['N', 'Mx', 'My'].some((k) => l[k]))) R.warnings.push('È verificata la sola freccia: per tensioni e fessure mancano le sollecitazioni di esercizio.');
+  }
+  if (R.kind.id !== 'retta' && s.loads.some((l) => l.N && isService(l))) R.warnings.push('La freccia è calcolata con N = 0: lo sforzo normale delle combinazioni non è considerato.');
 }
 
 /**
@@ -523,8 +550,8 @@ function finish(R) {
   const all = [...R.loads.flatMap((l) => l.items), ...R.checks];
   R.all = all;
   R.groups = Object.entries(GROUPS).map(([id, name]) => {
-    const title = id === 'flex' ? R.kind.label : name;
     const items = all.filter((q) => q.group === id);
+    const title = id === 'flex' ? R.kind.label : id === 'shear' && !items.some((q) => q.id.startsWith('tors')) ? 'Taglio' : name;
     // una sola voce per tipo di verifica: quella della combinazione piu' gravosa
     const best = new Map();
     for (const q of items) { const o = best.get(q.id); if (!o || q.ratio > o.ratio) best.set(q.id, q); }
@@ -542,15 +569,22 @@ function finish(R) {
   R.ratio = res.reduce((v, q) => Math.max(v, q.ratio), 0);
 }
 
-function stirrupMass(s, m) {
-  const st = s.stirrups;
-  if (!(st.phi > 0) || !(st.s > 0)) return 0;
-  const L = m.reb.paths.reduce((t, p) => {
+/** Peso di un giro di staffe del tratto, bracci interni e ganci compresi [kg]. */
+export function tieMass(run) {
+  if (!(run.phi > 0)) return 0;
+  const L = run.reb.paths.reduce((t, p) => {
     let l = 0; const n = p.pts.length;
     for (let i = 0; i < n - (p.closed ? 0 : 1); i++) l += Math.hypot(p.pts[(i + 1) % n][0] - p.pts[i][0], p.pts[(i + 1) % n][1] - p.pts[i][1]);
-    return t + l + 2 * Math.max(10 * st.phi, 70);
+    return t + l + (p.hook ? 0 : 2 * Math.max(10 * run.phi, 70));      // i ganci hanno gia' gli uncini nel percorso
   }, 0);
-  return (steelMass(barArea(st.phi)) * L) / st.s;              // kg per metro di elemento
+  return (steelMass(barArea(run.phi)) * L) / 1000;
+}
+/** Staffe in kg per metro di elemento; con piu' tratti e' la media sulle lunghezze o, se mancano, il valore del centro. */
+function stirrupMass(s, m) {
+  const per = (r) => (r.phi > 0 && r.s > 0 ? (tieMass(r) * 1000) / r.s : 0), L = s.member.len;
+  if (!hasRuns(s)) return m.runs.length ? per(m.runs[0]) : 0;
+  if (!(L > 0) || m.runs.some((r) => !(r.len >= 0))) return per(m.runs.find((r) => r.key === 'c'));
+  return m.runs.reduce((t, r) => t + per(r) * r.len * (r.key === 'e' ? 2 : 1), 0) / L;
 }
 
 // ---------------------------------------------------------------- snellezza
@@ -684,6 +718,7 @@ function tightestPair(bars, dg) {
 function details(s, R, extra) {
   const mem = s.member, st = s.stirrups, o = s.opts, P = R.props, { concrete: c, steel: a } = R.mat, bars = R.bars;
   if (mem.type === 'generica' || !bars.length) return;
+  const runs = R.runs.map((r) => ({ ...r, on: r.phi > 0 && r.s > 0, id: r.key === 'u' ? '' : '~' + r.key, at: r.key === 'u' ? '' : `, ${r.name.toLowerCase()}` }));
   const seis = dissipative(mem), A = mem.cd === 'A', Ac = P.A, phi = R.phiL, hasSt = st.phi > 0 && st.s > 0, W = { x: P.xmax - P.xmin, y: P.ymax - P.ymin };
   if (seis) {
     extra('detail', 'cls-min', 'Classe minima del calcestruzzo', '7.4.2.1', c.fck, 20, '>=', 'MPa');
@@ -724,14 +759,18 @@ function details(s, R, extra) {
     }
     // staffe: direzione principale, e l'altra solo se porta taglio; solette e pareti non hanno questa regola
     const st2 = o.plate ? [] : D.filter((q, i) => !i || R.loads.some((l) => l.load[q.dir === 'y' ? 'Vy' : 'Vx']));
-    for (const { dir, k, legs, G } of st2) {
-      const id = k && '-x', nm = st2.length > 1 ? `, direzione ${dir}` : '';
-      if (hasSt) {
-        extra('detail', 'ast' + id, 'Staffe minime' + nm, '4.1.6.1.1', ((legs * barArea(st.phi)) / st.s) * 1000, 1.5 * G.bw, '>=', 'mm²/m');
-        extra('detail', 's-max' + id, 'Passo massimo delle staffe' + nm, '4.1.6.1.1', st.s, Math.min(0.8 * G.d, 1000 / 3), '<=', 'mm');
-      } else if (st.phi !== null) extra('detail', 'ast' + id, 'Staffe minime' + nm, '4.1.6.1.1', 0, 1.5 * G.bw, '>=', 'mm²/m');
+    for (const r of runs) {
+      for (const { dir, k, G } of st2) {
+        const id = (k && '-x') + r.id, nm = (st2.length > 1 ? `, direzione ${dir}` : '') + r.at, legs = r.reb[dir === 'y' ? 'legsY' : 'legsX'], e = { run: r.key, G, legs };
+        if (r.on) {
+          extra('detail', 'ast' + id, 'Staffe minime' + nm, '4.1.6.1.1', ((legs * barArea(r.phi)) / r.s) * 1000, 1.5 * G.bw, '>=', 'mm²/m', e);
+          extra('detail', 's-max' + id, 'Passo massimo delle staffe' + nm, '4.1.6.1.1', r.s, Math.min(0.8 * G.d, 1000 / 3), '<=', 'mm', e);
+        } else if (r.phi !== null) extra('detail', 'ast' + id, 'Staffe minime' + nm, '4.1.6.1.1', 0, 1.5 * G.bw, '>=', 'mm²/m', e);
+        if (r.on) halfStirrups(s, R, r, dir, 'half' + id, nm, extra);
+      }
+      if (r.on && cmp.length) extra('detail', 's-comp' + r.id, 'Passo staffe per le barre compresse (15φ)' + r.at, '4.1.6.1.1', r.s, 15 * Math.min(...cmp.map((b) => b.d)), '<=', 'mm', { run: r.key });
     }
-    if (hasSt && cmp.length) extra('detail', 's-comp', 'Passo staffe per le barre compresse (15φ)', '4.1.6.1.1', st.s, 15 * Math.min(...cmp.map((b) => b.d)), '<=', 'mm');
+    endSupport(R, D[0], extra);
     if (seis) {
       const { dir, up, dn, pos, neg, names, G } = D[0], b = G.bw, h = W[dir], bh = b * h, two = (l) => l.filter((q) => q.d >= 13.9).length;
       extra('detail', 'b-min', 'Larghezza della trave', '7.4.6.1.1', b, 200, '>=', 'mm');
@@ -756,17 +795,17 @@ function details(s, R, extra) {
     extra('detail', 'as-max', 'Armatura massima', '4.1.6.1.2', (As / Ac) * 100, 4, '<=', '%');
     const sp = maxSpacing(s, R);
     if (sp) extra('detail', 'int', 'Interasse massimo fra le barre', seis ? '7.4.6.2.2' : '4.1.6.1.2', sp, seis ? 250 : 300, '<=', 'mm', { fine: true });
-    if (hasSt) {
+    for (const r of runs) if (r.on) {
       const std = Math.max(6, phi.max / 4), cap = A ? 0.4 * phi.max : 0;
-      extra('detail', 'phi-st', 'Diametro delle staffe', cap > std ? '7.4.6.2.2' : '4.1.6.1.2', st.phi, Math.max(std, cap), '>=', 'mm');
-      extra('detail', 's-max', 'Passo massimo delle staffe', '4.1.6.1.2', st.s, Math.min(12 * phi.min, 250), '<=', 'mm');
-    } else if (st.phi !== null) extra('detail', 's-max', 'Staffe assenti', '4.1.6.1.2', Infinity, Math.min(12 * phi.min, 250), '<=', 'mm');
+      extra('detail', 'phi-st' + r.id, 'Diametro delle staffe' + r.at, cap > std ? '7.4.6.2.2' : '4.1.6.1.2', r.phi, Math.max(std, cap), '>=', 'mm', { run: r.key });
+      extra('detail', 's-max' + r.id, 'Passo massimo delle staffe' + r.at, '4.1.6.1.2', r.s, Math.min(12 * phi.min, 250), '<=', 'mm', { run: r.key });
+    } else if (r.phi !== null) extra('detail', 's-max' + r.id, 'Staffe assenti' + r.at, '4.1.6.1.2', Infinity, Math.min(12 * phi.min, 250), '<=', 'mm', { run: r.key });
     if (seis) {
       extra('detail', 'b-min', 'Lato minimo del pilastro', '7.4.6.1.2', bmin, 250, '>=', 'mm');
       extra('detail', 'rho-min', 'ρ minimo', '7.4.6.2.2, [7.4.28]', (As / Ac) * 100, 1, '>=', '%');
       if (hasSt) extra('detail', 's-crit', 'Passo staffe in zona dissipativa', '7.4.6.2.2', st.sc, Math.min(bmin / (A ? 3 : 2), A ? 125 : 175, (A ? 6 : 8) * phi.min), '<=', 'mm');
       const mx = (v) => v.reduce((t, x, i) => (i ? Math.max(t, x - v[i - 1]) : 0), 0);
-      const tied = R.reb.xs ? Math.max(mx(R.reb.xs), mx(R.reb.ys)) : s.bars.mode === 'ring' ? sp : null;   // in cerchio la staffa tocca tutte le barre
+      const tied = R.reb.xs ? Math.max(...R.reb.rows.map(mx), mx(R.reb.ys)) : s.bars.mode === 'ring' ? sp : null;   // in cerchio la staffa tocca tutte le barre
       if (tied) extra('detail', 'tied', 'Distanza fra barre vincolate', '7.4.6.2.2', tied, A ? 150 : 200, '<=', 'mm');
       const miss = [!sp && 'l’interasse fra le barre', !tied && 'la distanza fra le barre trattenute dalle staffe'].filter(Boolean);
       if (miss.length) R.warnings.push(`Con questa disposizione delle barre non ${miss.length > 1 ? 'sono controllati' : 'è controllata'} ${miss.join(' e ')} (par. 7.4.6.2.2)${s.shape.type === 'rect' ? ': usa «Sui quattro lati»' : ': vanno verificati sul disegno'}.`);
@@ -783,6 +822,34 @@ function details(s, R, extra) {
     d, good: pull * anchorageLength(c, d, a.fyd, true), poor: pull * anchorageLength(c, d, a.fyd, false), fbd: bondStrength(c, d, true),
     ...(node ? { nodeGood: inNode(d, true), nodePoor: inNode(d, false) } : {}),
   }));
+}
+
+/**
+ * Almeno meta' dell'armatura necessaria per il taglio deve essere fatta di staffe (par. 4.1.6.1.1). Le NTC non dicono se un
+ * gancio conta come staffa: qui, per prudenza, si contano solo i bracci chiusi, quindi e' un'indicazione. Con i ganci in
+ * minoranza la condizione segue gia' dalla verifica a taglio e non si riporta.
+ */
+function halfStirrups(s, R, r, dir, id, nm, extra) {
+  const legs = r.reb[dir === 'y' ? 'legsY' : 'legsX'], shut = legs - r.reb.single[dir]; let need = 0, load = null;
+  if (shut >= r.reb.single[dir]) return;
+  for (const L of R.loads) for (const h of (L.shear && L.shear[dir] && L.shear[dir].all) || []) if (h.run === r.key && h.needs) {
+    const q = requiredStirrups({ c: L.mat.concrete, bw: h.bw, d: h.d, V: Math.abs(h.V), fyd: L.mat.steel.fyd, sigCp: Math.max(0, h.sigCp), cotMin: s.opts.cotMin, cotMax: s.opts.cotMax, eff: h.G.eff });
+    if (q && q.aw > need) { need = q.aw; load = L.index; }
+  }
+  if (need > 0) extra('detail', id, 'Staffe chiuse, senza contare i ganci' + nm, '4.1.6.1.1', ((shut * barArea(r.phi)) / r.s / need) * 100, 50, '>=', '%', { run: r.key, load, shut, need, have: (shut * barArea(r.phi)) / r.s, advisory: true });
+}
+
+/**
+ * Armatura inferiore negli appoggi di estremita' (par. 4.1.6.1.1): tiene la trazione che il traliccio lascia
+ * alle barre, V·a1/z = V·cot(θ)/2, con lo stesso angolo della verifica a taglio; senza staffe uno sforzo pari al taglio
+ * (par. 4.1.2.3.5.1). Dove le staffe servono ma mancano non si dice nulla: prima vanno inserite. Il programma non sa se l'estremo e' un
+ * appoggio di estremita', quindi e' un'indicazione.
+ */
+function endSupport(R, D, extra) {
+  let w = null;
+  if (D.dir !== 'y') return;
+  for (const L of R.loads) for (const h of (L.shear && L.shear.y && L.shear.y.all) || []) if (h.V !== 0 && h.run !== 'c' && !(h.plain && h.needs)) { const F = h.plain ? Math.abs(h.V) : (Math.abs(h.V) * h.cot) / 2; if (!w || F > w.F) w = { F, h, load: L.index, fyd: L.mat.steel.fyd }; }
+  if (w) extra('detail', 'as-end', 'Armatura inferiore negli appoggi di estremità', '4.1.6.1.1', D.dn.reduce((t, b) => t + b.A, 0) / 100, w.F / w.fyd / 100, '>=', 'cm²', { end: w, advisory: true });
 }
 
 /**
@@ -807,8 +874,8 @@ function rowSpacing(R) {
 
 function maxSpacing(s, R) {
   if (s.bars.mode === 'perimeter') {
-    const p = s.bars.perimeter, P = R.props, off = s.cover + (s.stirrups.phi || 0) + p.phiC / 2;
-    return Math.max((P.xmax - P.xmin - 2 * off) / (Math.max(2, p.nb) - 1), (P.ymax - P.ymin - 2 * off) / (Math.max(2, p.nh) - 1));
+    const p = s.bars.perimeter, q = lowSide(p), P = R.props, off = s.cover + outerTie(s), wide = (n, d) => (P.xmax - P.xmin - 2 * off - d) / (Math.max(2, n) - 1);
+    return Math.max(wide(p.nb, p.phiC), wide(q.n, q.phiC), (P.ymax - P.ymin - 2 * off - (p.phiC + q.phiC) / 2) / (Math.max(2, p.nh) - 1));
   }
   if (s.bars.mode === 'ring') return 2 * R.reb.rs * Math.sin(Math.PI / s.bars.ring.n);
   if (s.bars.mode === 'contour') {

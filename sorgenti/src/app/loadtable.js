@@ -30,6 +30,15 @@ function splitUnit(t) {
   const s = String(t ?? ''), m = /[[(]([^\])]*)[\])]/.exec(s) || /[\s_](k[gn][a-z·*.\-]*|dan[a-z·*.\-]*|t[\s·*.\-]?m)\s*$/i.exec(s), v = m && !/^\s*\([A-Z]\)$/.test(m[0]) ? readUnit(m[1]) : null;
   return v ? { name: s.slice(0, m.index) + s.slice(m.index + m[0].length), unit: v } : { name: s, unit: null };
 }
+/** Tratto dell'elemento scritto a parole: '' tutti, 'e' estremi, 'c' centro, 'a' e 'b' i due estremi. */
+function runKey(t) {
+  const k = String(t ?? '').toLowerCase();
+  if (/centr|campat|mezzer/.test(k)) return 'c';
+  if (/estremi|piede e testa|appogg/.test(k)) return 'e';
+  if (/sinist|piede|inizi/.test(k)) return 'a';
+  if (/destr|testa|fine/.test(k)) return 'b';
+  return '';
+}
 const norm = (t) => String(t ?? '').toLowerCase().replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '').replace(/(ed|sd|kn|knm|kn\*m)$/, '');
 function headerKey(t) {
   const k = norm(splitUnit(t).name);
@@ -40,6 +49,7 @@ function headerKey(t) {
   if (/^(vx|tx|tagliox)$/.test(k)) return 'Vx';
   if (/^(t|mt|torsione|mtor)$/.test(k)) return 'T';
   if (/^(tipo|type|stato|statolimite)$/.test(k)) return 'type';
+  if (/^(tratto|zona|posizione)$/.test(k)) return 'at';
   if (/^(nome|name|comb|combinazione|combo|caso|condizione|descrizione)$/.test(k)) return 'name';
   return null;
 }
@@ -70,6 +80,7 @@ export function findHeader(m) {
 const cell = (k, v, o, unit = UNIT.kF) => {
   if (k === 'name') { o.name = String(v ?? '').slice(0, 60); return; }
   if (k === 'type') { const t = loadType(v); if (t) o.type = t; return; }
+  if (k === 'at') { const t = runKey(v); if (t) o.at = t; return; }
   const n = parseNum(v); if (Number.isFinite(n)) o[k] = n * unit;
 };
 
