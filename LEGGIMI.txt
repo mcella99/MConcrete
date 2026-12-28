@@ -28,7 +28,7 @@ AVVIO
   subito. Succede di nuovo dopo ogni aggiornamento.
 
   Windows può mostrare «PC protetto da Windows» e l'antivirus può chiedere conferma: il programma è
-  nuovo e non ha una firma digitale. Se lo hai scaricato da github.com/mconcrete-app/MConcrete
+  nuovo e non lo riconoscono ancora. Se lo hai scaricato da github.com/mconcrete-app/MConcrete
   premi «Ulteriori informazioni» e poi «Esegui comunque».
   Se preferisci non farlo, o se la finestra resta nera, apri MConcrete.html con Edge o Chrome: è lo
   stesso programma, dentro una scheda del browser.
