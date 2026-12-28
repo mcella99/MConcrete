@@ -4,6 +4,7 @@
 import { makeSection, setConcreteClass, setSteelGrade, fixKind, blankShape, blankLayers, FORMAT } from './model.js';
 import { CONCRETE_CLASSES, STEEL_GRADES, BAR_DIAMETERS, barArea } from '../engine/materials.js';
 import { parseSlu } from '../io/slu.js';
+import { UNIT } from './units.js';
 
 let seq = 0;
 export const newId = () => 's' + Date.now().toString(36) + (seq++).toString(36);
@@ -97,7 +98,7 @@ export function sectionFromSlu(text, fileName = '') {
   Object.assign(over.opts, { ref: { center: 'centro', centroid: 'baricentro', coords: 'coord' }[q.refMode], nHom: q.n, nP: q.np, onlyBars: !!q.onlyBars, tension: !!q.tension, gammaQ: q.gammaQ || 1.5 });
   if (q.refMode === 'coords') Object.assign(over.opts, { xN: q.ref[0], yN: q.ref[1] });
   // valori che VcaSlu 7.8 cambia da solo quando riapre il file: vanno detti, altrimenti i due programmi sembrano in disaccordo
-  const R = q.reopened, it = (v) => String(Math.round(v * 100) / 100).replace('.', ','), diff = [['fcd', q.fcd, R.fcd, ' MPa'], ['fyd', q.fyd, R.fyd, ' MPa'], ['εsu', (a.eud || eudMax) * 1000, R.esu * 1000, '‰'], ...(q.tendons.length ? [['np', q.np, R.np, '']] : [])].filter(([, v, w]) => !near(w, v));
+  const R = q.reopened, it = (v) => String(Math.round(v * 100) / 100).replace('.', ','), diff = [['fcd', q.fcd / UNIT.kS, R.fcd / UNIT.kS, ' ' + UNIT.s], ['fyd', q.fyd / UNIT.kS, R.fyd / UNIT.kS, ' ' + UNIT.s], ['εsu', (a.eud || eudMax) * 1000, R.esu * 1000, '‰'], ...(q.tendons.length ? [['np', q.np, R.np, '']] : [])].filter(([, v, w]) => !near(w, v));
   if (diff.length) notes.push(`Quando riapre questo file, VcaSlu 7.8 cambia ${diff.map(([k, v, w, u]) => `${k} da ${it(v)} a ${it(w)}${u}`).join(', ')}. MConcrete usa i valori del file.`);
   if (q.L0 > 0) notes.push(`Nel file c'è una lunghezza libera di ${String(q.L0 / 1000).replace('.', ',')} m: gli effetti del secondo ordine sono in via di sviluppo.`);
   over.notes = notes.join(' ');

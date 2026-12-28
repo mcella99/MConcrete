@@ -1,9 +1,15 @@
-// Tabelle di sollecitazioni incollate o importate: riconosce le intestazioni e i tipi di combinazione.
+// Tabelle di sollecitazioni incollate o importate: riconosce le intestazioni, le unita' e i tipi di combinazione.
+// Le righe restituite sono sempre in kN e kNm. Senza unita' nella tabella valgono quelle in uso nel programma.
 
 import { parseNum } from './format.js';
+import { UNIT, readUnit } from './units.js';
 
 export const LOAD_COLS = ['name', 'type', 'N', 'Mx', 'My', 'Vy', 'Vx', 'T'];
-export const LOAD_HEAD = { name: 'Nome', type: 'Tipo', N: 'N [kN]', Mx: 'Mx [kNm]', My: 'My [kNm]', Vy: 'Vy [kN]', Vx: 'Vx [kN]', T: 'T [kNm]' };
+const ACTIONS = ['N', 'Mx', 'My', 'Vy', 'Vx', 'T'], isMoment = (k) => k === 'Mx' || k === 'My' || k === 'T';
+/** Intestazioni per l'esportazione, con le unita' in uso. */
+export const loadHead = () => ['Nome', 'Tipo', ...ACTIONS.map((k) => `${k} [${isMoment(k) ? UNIT.m : UNIT.f}]`)];
+/** Sollecitazioni di una combinazione nelle unita' in uso. */
+export const shownLoads = (l) => ACTIONS.map((k) => l[k] / UNIT.kF);
 
 /** Testo con tabulazioni, punti e virgola o virgole in matrice di celle. */
 export function splitTable(text) {
@@ -19,9 +25,14 @@ export function splitTable(text) {
   });
 }
 
+/** Separa il nome della colonna dall'unita', scritta fra parentesi o in coda: «Mx [kgm]», «N (t)», «Vy kN». In «Sforzo normale (N)» N e' il simbolo, non i newton. */
+function splitUnit(t) {
+  const s = String(t ?? ''), m = /[[(]([^\])]*)[\])]/.exec(s) || /[\s_](k[gn][a-z·*.\-]*|dan[a-z·*.\-]*|t[\s·*.\-]?m)\s*$/i.exec(s), v = m && !/^\s*\([A-Z]\)$/.test(m[0]) ? readUnit(m[1]) : null;
+  return v ? { name: s.slice(0, m.index) + s.slice(m.index + m[0].length), unit: v } : { name: s, unit: null };
+}
 const norm = (t) => String(t ?? '').toLowerCase().replace(/\[.*?\]|\(.*?\)/g, '').replace(/[^a-z0-9]/g, '').replace(/(ed|sd|kn|knm|kn\*m)$/, '');
 function headerKey(t) {
-  const k = norm(t);
+  const k = norm(splitUnit(t).name);
   if (/^(n|sforzonormale|azioneassiale|assiale)$/.test(k)) return 'N';
   if (/^(mx|mxx|m)$/.test(k)) return 'Mx';
   if (/^(my|myy)$/.test(k)) return 'My';
@@ -56,23 +67,33 @@ export function findHeader(m) {
   return null;
 }
 
-const cell = (k, v, o) => {
+const cell = (k, v, o, unit = UNIT.kF) => {
   if (k === 'name') { o.name = String(v ?? '').slice(0, 60); return; }
   if (k === 'type') { const t = loadType(v); if (t) o.type = t; return; }
-  const n = parseNum(v); if (Number.isFinite(n)) o[k] = n;
+  const n = parseNum(v); if (Number.isFinite(n)) o[k] = n * unit;
 };
 
-/** Righe di sollecitazioni da una matrice con intestazione riconosciuta; null se non c'e'. */
-export function loadsFromTable(m) {
+/**
+ * Righe di sollecitazioni da una matrice con intestazione riconosciuta; null se non c'e'.
+ * Le unita' si leggono nell'intestazione o nella riga sotto (come nelle tabelle di SAP2000); info.units dice se c'erano.
+ */
+export function loadsFromTable(m, info = {}) {
   const h = findHeader(m);
   if (!h) return null;
-  const out = [];
+  const out = [], cols = h.map.map((k, i) => (ACTIONS.includes(k) ? i : -1)).filter((i) => i >= 0), unit = h.map.map((k, i) => (cols.includes(i) ? splitUnit(m[h.row][i]).unit : null));
+  // colonna senza unita' accanto ad altre che ce l'hanno: vale quella delle colonne simili, oppure la stessa forza con i metri
+  const factor = h.map.map(() => null), of = (i) => { const like = unit.find((u, j) => u && isMoment(h.map[j]) === isMoment(h.map[i])), any = unit.find(Boolean); return (factor[i] ??= unit[i] ? unit[i].v : like ? like.v : any ? any.f : UNIT.kF); };
   for (const r of m.slice(h.row + 1)) {
-    const o = {}; h.map.forEach((k, i) => { if (k) cell(k, r[i], o); });
-    if (!['N', 'Mx', 'My', 'Vy', 'Vx', 'T'].some((k) => o[k] != null)) continue;          // righe di unita' o vuote
+    const o = {}; h.map.forEach((k, i) => { if (k) cell(k, r[i], o, Number.isFinite(parseNum(r[i])) ? of(i) : 1); });
+    if (!ACTIONS.some((k) => o[k] != null)) {          // righe di unita' o vuote
+      const w = cols.filter((i) => String(r[i] ?? '').trim()), us = w.map((i) => readUnit(r[i]));
+      if (!out.length && us.every(Boolean)) w.forEach((i, j) => { unit[i] ||= us[j]; });
+      continue;
+    }
     if (!o.type && o.name) o.type = loadType(o.name) || 'SLU';
     out.push(o);
   }
+  info.units = [...new Set(unit.filter(Boolean).map((u) => u.name))];
   return out;
 }
 
@@ -81,7 +102,7 @@ export function unknownHeader(m) {
   const num = (r) => r.filter((c) => c !== '' && Number.isFinite(parseNum(c))).length, txt = m[0] ? m[0].filter((c) => String(c ?? '').trim() !== '').length : 0;
   return m.length > 1 && txt >= 2 && num(m[0]) === 0 && m.slice(1).some((r) => num(r) >= 1) && !findHeader(m);
 }
-export const HEADER_HELP = 'Intestazioni non riconosciute. Usa N, Mx, My, Vy, Vx, T, oppure incolla i soli numeri in quest’ordine.';
+export const HEADER_HELP = 'Intestazioni non riconosciute. Usa N, Mx, My, Vy, Vx, T, oppure incolla i soli numeri in quest’ordine. L’unità si può aggiungere fra parentesi, per esempio N [kg].';
 
 /** Matrice senza intestazione incollata a partire da una colonna. */
 export function loadsFromCells(m, col) {

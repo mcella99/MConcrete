@@ -3,6 +3,7 @@
 import { h, rich } from './vdom.js';
 import { S, setPrefs, update } from './store.js';
 import { parseNum, plain, LEN } from '../app/format.js';
+import { UNIT } from '../app/units.js';
 
 /** Icone a tratto su griglia 16×16. */
 const PATHS = {
@@ -58,13 +59,17 @@ export function num(value, onset, o = {}) {
 }
 
 /** Riga etichetta + campo; sym e' il simbolo (con pedici), unit l'unita'. */
-export const row = (label, field, o = {}) => h('label', { class: cx('row', o.wide && 'wide', o.off && 'off'), title: o.title || null, key: o.key }, h('span', { class: 'lab' }, rich(label), o.sym ? h('i', null, rich(o.sym)) : null), h('span', { class: 'fld' }, field, o.unit ? h('span', { class: 'unit' }, rich(o.unit)) : null));
+export const row = (label, field, o = {}) => h('label', { class: cx('row', o.wide && 'wide', o.off && 'off'), title: o.title || null, key: o.key }, h('span', { class: 'lab' }, rich(label), o.sym ? h('i', null, rich(o.sym)) : null), h('span', { class: 'fld' }, field, o.unit ? h('span', { class: cx('unit', o.unit === UNIT.s && UNIT.dS && 'long') }, rich(o.unit)) : null));
 
 export const unitOf = () => LEN[S.p.units];
 export const lenUnit = () => S.p.units;
 /** Lunghezza in mm mostrata nell'unita' scelta. */
 export const len = (value, onset, o = {}) => num(value, onset, { k: unitOf().k, dec: 2, step: S.p.units === 'cm' ? 1 : 10, min: 0, ...o });
 export const lenRow = (label, value, onset, o = {}) => row(label, len(value, onset, o), { sym: o.sym, unit: lenUnit(), title: o.hint, key: o.key });
+
+/** Tensione in MPa mostrata nell'unita' scelta: min e max restano in MPa, il passo si adatta. */
+export const stress = (value, onset, o = {}) => num(value, onset, { ...o, k: UNIT.kS, step: o.step && UNIT.dS ? o.step * 10 : o.step });
+export const stressRow = (label, value, onset, o = {}) => row(label, stress(value, onset, o), { sym: o.sym, unit: UNIT.s, title: o.hint, key: o.key });
 
 export const check = (label, value, onset, o = {}) => h('label', { class: 'chk', title: o.title || null, key: o.key }, h('input', { type: 'checkbox', checked: !!value, disabled: !!o.disabled, onchange: (e) => onset(e.target.checked) }), h('span', null, rich(label)));
 

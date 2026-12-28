@@ -2,7 +2,8 @@
 
 import { h, rich, richSvg } from './vdom.js';
 import { NUM, TXT } from './palette.js';
-import { fmt, sig } from '../app/format.js';
+import { fmt } from '../app/format.js';
+import { UNIT, fF, fS, sF, sS } from '../app/units.js';
 import { clipContours, sectionProperties } from '../engine/elastic.js';
 import { concreteStress } from '../engine/materials.js';
 import { barSummary } from '../app/rebar.js';
@@ -168,7 +169,7 @@ export function sectionScene(s, R, o) {
 
   // ---- etichette delle barre ----
   if (only && show.labels && stress) {
-    R.bars.forEach((b, i) => { const r = (b.d / 2) * k, F = (stress[i] * b.A) / 1e3, big = r > 26; out.push(text(X(b.x), big ? Y(b.y) + 1 : Y(b.y) - Math.max(r, 5) - 7, `${big ? '' : i + 1 + ': '}${sig(F)}${big ? '' : ' kN'}`, { fill: C.ink, size: big ? 15 : 12.5, weight: 600, halo: big ? null : C.bg })); if (big) out.push(text(X(b.x), Y(b.y) + 17, 'kN', { fill: C.ink, size: 12 }), text(X(b.x), Y(b.y) - r - 7, String(i + 1), { fill: C.ink2, size: 12 })); });
+    R.bars.forEach((b, i) => { const r = (b.d / 2) * k, F = (stress[i] * b.A) / 1e3, big = r > 26; out.push(text(X(b.x), big ? Y(b.y) + 1 : Y(b.y) - Math.max(r, 5) - 7, `${big ? '' : i + 1 + ': '}${sF(F)}${big ? '' : ` ${UNIT.f}`}`, { fill: C.ink, size: big ? 15 : 12.5, weight: 600, halo: big ? null : C.bg })); if (big) out.push(text(X(b.x), Y(b.y) + 17, UNIT.f, { fill: C.ink, size: 12 }), text(X(b.x), Y(b.y) - r - 7, String(i + 1), { fill: C.ink2, size: 12 })); });
   }
   if (lab) {
     const rows = [];
@@ -229,26 +230,26 @@ function diagrams(st, s, R, o) {
       if (v < 0) out.push(text(Math.max(xe(v) + Math.min(10, (z - xe(v)) * 0.2), x0 + 4), y + (y > o.yc ? -6 : 14), `ε_{s} ${fmt(-v * 1e3, 2)}`, { fill: C.tens, size: 12.5, anchor: 'start', halo: C.bg, weight: 600 }));
     }
   } else {
-    head(c0, 'Tensioni [MPa]');
+    head(c0, `Tensioni [${UNIT.s}]`);
     const n = st.el.n, na = st.sNA != null && st.sNA > st.smin && st.sNA < st.smax, sB = low ? Math.min(0, st.at(low.s)) : Math.min(0, st.bot), sc = (2 * half - 34) / Math.max(1e-9, Math.max(st.top, 0) - sB), z = c0 - half + 12 - sB * sc + 5, xe = (v) => z + v * sc;
     const a = na ? st.sNA : st.top > 0 ? st.smin : st.smax;
-    if (st.top > 0) out.push(h('path', { d: `M${P2(z)} ${P2(D(st.smax))}L${P2(xe(st.top))} ${P2(D(st.smax))}L${P2(xe(Math.max(0, st.at(a))))} ${P2(D(a))}L${P2(z)} ${P2(D(a))}Z`, fill: C.comp, 'fill-opacity': 0.15, stroke: C.comp, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }), text(xe(st.top) + 5, D(st.smax) + (D(st.smax) < o.yc ? 13 : -5), `σ_{c} ${sig(st.top)}`, { fill: C.comp, size: 12.5, anchor: 'start', halo: C.bg, weight: 600 }));
-    if (low && st.at(low.s) < 0) out.push(line(z, D(a), xe(st.at(low.s)), D(low.s), C.tens, 1.3, { dash: '5 3' }), line(z, D(low.s), xe(st.at(low.s)), D(low.s), C.tens, 2.2), text(x0 + 4, D(low.s) + (D(low.s) > o.yc ? 16 : -6), `σ_{s}/n ${sig(-st.at(low.s))}  (σ_{s} ${sig(-low.v)}, n ${fmt(n, n % 1 ? 1 : 0)})`, { fill: C.tens, size: 12, anchor: 'start', halo: C.bg, weight: 600 }));
+    if (st.top > 0) out.push(h('path', { d: `M${P2(z)} ${P2(D(st.smax))}L${P2(xe(st.top))} ${P2(D(st.smax))}L${P2(xe(Math.max(0, st.at(a))))} ${P2(D(a))}L${P2(z)} ${P2(D(a))}Z`, fill: C.comp, 'fill-opacity': 0.15, stroke: C.comp, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }), text(xe(st.top) + 5, D(st.smax) + (D(st.smax) < o.yc ? 13 : -5), `σ_{c} ${sS(st.top)}`, { fill: C.comp, size: 12.5, anchor: 'start', halo: C.bg, weight: 600 }));
+    if (low && st.at(low.s) < 0) out.push(line(z, D(a), xe(st.at(low.s)), D(low.s), C.tens, 1.3, { dash: '5 3' }), line(z, D(low.s), xe(st.at(low.s)), D(low.s), C.tens, 2.2), text(x0 + 4, D(low.s) + (D(low.s) > o.yc ? 16 : -6), `σ_{s}/n ${sS(-st.at(low.s))}  (σ_{s} ${sS(-low.v)}, n ${fmt(n, n % 1 ? 1 : 0)})`, { fill: C.tens, size: 12, anchor: 'start', halo: C.bg, weight: 600 }));
     out.push(line(z, top - 4, z, bot + 4, C.ink, 1.2));
   }
 
   // ---- secondo diagramma: tensioni nel calcestruzzo e risultanti ----
   const z = col[1], ws = w * 0.11;
-  head(col[1] + w * 0.07, el || w < 340 ? 'Risultanti [kN]' : 'Tensioni e risultanti [kN]');
+  head(col[1] + w * 0.07, el || w < 340 ? `Risultanti [${UNIT.f}]` : `Tensioni e risultanti [${UNIT.f}]`);
   out.push(line(z, top - 4, z, bot + 4, C.ink, 1.2));
   const c = R.mat.concrete, sa = st.sNA != null ? Math.max(st.sNA, st.smin) : st.smin;
   if (!el && st.top > 0) {
     const pts = []; for (let i = 0; i <= 24; i++) { const v = st.smax + ((sa - st.smax) * i) / 24; pts.push(`L${P2(z + (concreteStress(st.at(v), (o.cc || c)) / c.fcd) * ws)} ${P2(D(v))}`); }
     out.push(h('path', { d: `M${P2(z)} ${P2(D(st.smax))}${pts.join('')}L${P2(z)} ${P2(D(sa))}Z`, fill: C.comp, 'fill-opacity': 0.15, stroke: C.comp, 'stroke-width': 1.5, 'stroke-linejoin': 'round' }));
-    out.push(text(z + ws / 2, D(st.smax) + (D(st.smax) < o.yc ? -5 : 14), `f_{cd} ${fmt(c.fcd, 1)}`, { fill: C.comp, size: 11.5, halo: C.bg }));
+    out.push(text(z + ws / 2, D(st.smax) + (D(st.smax) < o.yc ? -5 : 14), `f_{cd} ${fS(c.fcd, 1)}`, { fill: C.comp, size: 11.5, halo: C.bg }));
   }
   const q = el ? elasticResultants(st, R) : resultants(st.st, R.bars, R.tendons, R.ref), fmax = Math.max(q.C, q.T, 1), La = w * 0.15;
-  const kn = (v) => (v >= 1e5 ? fmt(v / 1e3, 0) : sig(v / 1e3));
+  const kn = (v) => (v >= 1e5 ? fF(v / 1e3, 0) : sF(v / 1e3));
   const xL = z + ws + 8;
   if (q.C > fmax * 1e-3) out.push(arrow(z + ws + La * (0.35 + 0.65 * (q.C / fmax)) + 6, D(q.sC), z + ws + 6, C.comp, 2.6), text(xL + 2, D(q.sC) - 7, `C ${kn(q.C)}`, { fill: C.comp, size: 12.5, anchor: 'start', weight: 600, halo: C.bg }));
   if (q.T > fmax * 1e-3) {

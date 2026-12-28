@@ -14,6 +14,7 @@ import { sectionContours, shapeErrors, materialsOf, referencePoint, LOAD_TYPES, 
 import { serviceStages, serviceItems, serviceRatio, crackLimit, crackHistory, curvatures, longTerm } from './service.js';
 import { buildRebar, chordWidth } from './rebar.js';
 import { fmt, sig } from './format.js';
+import { sM, tM } from './units.js';
 
 const kN = 1e3, kNm = 1e6;
 /** Comportamento dissipativo: valgono i par. 7.4.4 e 7.4.6. */
@@ -393,8 +394,7 @@ export function analyze(given, lock = {}) {
       L.flex = f;
       const M = f.act ? Math.hypot(f.act.Mx, f.act.My) : 0;
       const q = add('flex', 'flex', kind.check, '4.1.2.3.4', f.ratio, 1, '<=', '', {
-        shown: f.outOfAxial || f.pureAxial ? `N ${fmt(load.N, 0)} / ${fmt((f.NR ?? (load.N >= 0 ? sec.axialLimits().Nmax : sec.axialLimits().Nmin)) / kN, 0)} kN`
-          : `M ${sig(M / kNm)} / ${sig((f.MR || 0) / kNm)} kNm`,
+        shown: f.outOfAxial || f.pureAxial ? ['N', load.N, (f.NR ?? (load.N >= 0 ? sec.axialLimits().Nmax : sec.axialLimits().Nmin)) / kN] : ['M', M / kNm, (f.MR || 0) / kNm],
       });
       q.ratio = f.ratio; q.ok = f.ratio <= 1 + 1e-9;
       if (mem.type === 'pilastro' && load.type === 'SLV' && (mem.cd === 'A' || mem.cd === 'B') && load.N > 0) {
@@ -642,7 +642,7 @@ function capacityDesign(s, R, extra) {
         }
       }
       R.capacity = { ...(R.capacity || {}), [dir]: w };
-      extra('capacity', 'cap-' + dir, round ? 'Taglio da gerarchia' : `Taglio V_{${dir}} da gerarchia`, '[7.4.5]', w.V / kN, w.h.VRd / kN, '<=', 'kN', { note: `M_{c,Rd} = ${sig(w.M / kNm)} kNm, γ_{Rd} = ${fmt(g.colShear, 2)}, l_{p} = ${fmt(mem.lp / 1000, 2)} m` });
+      extra('capacity', 'cap-' + dir, round ? 'Taglio da gerarchia' : `Taglio V_{${dir}} da gerarchia`, '[7.4.5]', w.V / kN, w.h.VRd / kN, '<=', 'kN', { note: `M_{c,Rd} = ${tM(w.M / kNm)}, γ_{Rd} = ${fmt(g.colShear, 2)}, l_{p} = ${fmt(mem.lp / 1000, 2)} m` });
     }
   } else if (mem.type === 'trave') {
     const N = 0, p = Math.abs(sec.mrd(N, 'x', 1) || 0), n = Math.abs(sec.mrd(N, 'x', -1) || 0);
@@ -650,7 +650,7 @@ function capacityDesign(s, R, extra) {
     // carichi verticali e sisma si sommano dove il momento e' negativo e si sottraggono all'altro estremo
     const end = (V, sg) => shearCheck(s, R, R.mat, { N }, 'y', V, sg, true), hog = end(Vmax, -1), sag = end(Math.abs(Vmin), 1), low = sag.ratio > hog.ratio, h = low ? sag : hog;
     R.capacity = { y: { h, V: h.V, Vmin, low, M: p, Mn: n } };
-    extra('capacity', 'cap-y', 'Taglio da gerarchia', '7.4.4.1.1', h.V / kN, h.VRd / kN, '<=', 'kN', { note: `M_{Rd}^{+} = ${sig(p / kNm)}, M_{Rd}^{−} = ${sig(n / kNm)} kNm, γ_{Rd} = ${fmt(g.beamShear, 2)}` });
+    extra('capacity', 'cap-y', 'Taglio da gerarchia', '7.4.4.1.1', h.V / kN, h.VRd / kN, '<=', 'kN', { note: `M_{Rd}^{+} = ${sM(p / kNm)}, M_{Rd}^{−} = ${tM(n / kNm)}, γ_{Rd} = ${fmt(g.beamShear, 2)}` });
     if (mem.cd === 'A' && mem.zone) {
       const q = diagonalLimit({ c: R.mat.concrete, bw: hog.bw, d: hog.d, Vmin, Vmax });
       if (q.r < -0.5) extra('capacity', 'diag', 'Taglio oltre il quale servono barre diagonali', '[7.4.1]', Vmax / kN, q.VR1 / kN, '<=', 'kN', { note: 'Rapporto fra taglio minimo e massimo inferiore a −0,5.' });

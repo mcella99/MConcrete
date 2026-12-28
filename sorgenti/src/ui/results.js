@@ -16,6 +16,7 @@ import { dataMK, loadName, momentsOf } from './charts.js';
 import { NOT_CHECKED, partOf } from '../app/scope.js';
 import { alongMoment } from '../engine/curvature.js';
 import { fmt, sig } from '../app/format.js';
+import { UNIT, fS, sF, sM, sS, tF, tM, tS } from '../app/units.js';
 
 const bar = (v, st) => h('span', { class: 'rb ' + st }, h('i', { style: { width: (Math.min(1, v) * 100).toFixed(1) + '%' } }));
 const ICON = { ok: 'check', soft: 'info', warn: 'warn', bad: 'close' };
@@ -56,8 +57,8 @@ const dl = (rows) => h('table', { class: 'kv' }, h('tbody', null, rows.filter(Bo
 /** Esercizio a breve e a lungo termine, una colonna per calcolo. */
 function StageTable(s, R, L) {
   const k = unitOf(), un = lenUnit(), max = (v) => Math.max(...v), rows = [
-    ['σ_{c} [MPa]', (e) => fmt(-e.sigC, 2)], R.bars.length ? ['σ_{s} tesa [MPa]', (e) => (max(e.barStress) > 0 ? fmt(max(e.barStress), 1) : '–')] : null, R.bars.length ? ['σ_{s} compressa [MPa]', (e) => (Math.min(...e.barStress) < 0 ? fmt(-Math.min(...e.barStress), 1) : '–')] : null,
-    R.tendons.length ? ['σ_{p} [MPa]', (e) => fmt(e.sigP, 0)] : null, [`Asse neutro x [${un}]`, (e) => (Number.isFinite(e.x) ? fmt(e.x / k.k, k.k === 10 ? 2 : 1) : '–')], L.stages.some((g) => g.crack) ? ['Fessure w_{k} [mm]', (e, g) => (g.crack && g.crack.cracked ? fmt(g.crack.wk, 3) : '–')] : null];
+    [`σ_{c} [${UNIT.s}]`, (e) => fS(-e.sigC, 2)], R.bars.length ? [`σ_{s} tesa [${UNIT.s}]`, (e) => (max(e.barStress) > 0 ? fS(max(e.barStress), 1) : '–')] : null, R.bars.length ? [`σ_{s} compressa [${UNIT.s}]`, (e) => (Math.min(...e.barStress) < 0 ? fS(-Math.min(...e.barStress), 1) : '–')] : null,
+    R.tendons.length ? [`σ_{p} [${UNIT.s}]`, (e) => fS(e.sigP, 0)] : null, [`Asse neutro x [${un}]`, (e) => (Number.isFinite(e.x) ? fmt(e.x / k.k, k.k === 10 ? 2 : 1) : '–')], L.stages.some((g) => g.crack) ? ['Fessure w_{k} [mm]', (e, g) => (g.crack && g.crack.cracked ? fmt(g.crack.wk, 3) : '–')] : null];
   return h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, ''), L.stages.map((g) => h('th', null, `${g.id}, n = ${fmt(g.n, 1)}`)))), h('tbody', null, rows.filter(Boolean).map(([t, f]) => h('tr', null, h('th', null, rich(t)), L.stages.map((g) => h('td', null, g.el.ok ? f(g.el, g) : '–'))))));
 }
 
@@ -68,11 +69,11 @@ export function stateRows(s, R, L, elastic, u = unitOf(), un = lenUnit()) {
     const e = elasticOf(R, L);
     if (!e || !e.ok) return [['Metodo n', e ? e.reason : '–']];
     const rows = [];
-    if (!R.onlyBars) rows.push(['σ_{c}', `${fmt(-e.sigC, 2)} MPa ${e.sigC <= 0 ? '(compr.)' : '(traz.)'}`, 'c']);
-    if (s.opts.tension && e.sigCt > 0) rows.push(['σ_{ct}', `${fmt(e.sigCt, 2)} MPa (traz.)`, 't']);
-    if (R.onlyBars) { for (const [t, v] of [['σ massima', -Math.min(...e.barStress)], ['σ minima', -Math.max(...e.barStress)]]) rows.push([t, `${sig(Math.abs(v))} MPa ${v >= 0 ? '(compr.)' : '(traz.)'}`, v >= 0 ? 'c' : 't']); return rows; }
-    if (R.bars.length) { const mx = Math.max(...e.barStress), mn = Math.min(...e.barStress); if (mx > 0) rows.push(['σ_{s} massima', `${fmt(mx, 1)} MPa ${mx >= 0 ? '(traz.)' : '(compr.)'}`, 't']); if (mn < 0) rows.push(["σ_{s} compressa", `${fmt(-mn, 1)} MPa`, 'c']); }
-    if (R.tendons.length) rows.push(['σ_{p}', `${fmt(e.sigP, 0)} MPa`]);
+    if (!R.onlyBars) rows.push(['σ_{c}', `${fS(-e.sigC, 2)} ${UNIT.s} ${e.sigC <= 0 ? '(compr.)' : '(traz.)'}`, 'c']);
+    if (s.opts.tension && e.sigCt > 0) rows.push(['σ_{ct}', `${fS(e.sigCt, 2)} ${UNIT.s} (traz.)`, 't']);
+    if (R.onlyBars) { for (const [t, v] of [['σ massima', -Math.min(...e.barStress)], ['σ minima', -Math.max(...e.barStress)]]) rows.push([t, `${tS(Math.abs(v))} ${v >= 0 ? '(compr.)' : '(traz.)'}`, v >= 0 ? 'c' : 't']); return rows; }
+    if (R.bars.length) { const mx = Math.max(...e.barStress), mn = Math.min(...e.barStress); if (mx > 0) rows.push(['σ_{s} massima', `${fS(mx, 1)} ${UNIT.s} ${mx >= 0 ? '(traz.)' : '(compr.)'}`, 't']); if (mn < 0) rows.push(["σ_{s} compressa", `${fS(-mn, 1)} ${UNIT.s}`, 'c']); }
+    if (R.tendons.length) rows.push(['σ_{p}', `${fS(e.sigP, 0)} ${UNIT.s}`]);
     if (Number.isFinite(e.x)) rows.push(['Asse neutro x', ln(e.x)], e.d ? ['x/d', fmt(e.x / e.d, 3)] : null);
     if (L.crack) rows.push(['Fessure w_{k}', L.crack.cracked ? `${fmt(L.crack.wk, 3)} mm` : 'non fessurata']);
     return rows;
@@ -83,9 +84,9 @@ export function stateRows(s, R, L, elastic, u = unitOf(), un = lenUnit()) {
   const cause = moved ? (a.note === '2° ordine' ? 'con 2° ordine' : a.note === 'e min' ? 'con ecc. minima' : 'traslato') : '';
   const biax = Math.abs(st.nx) > 0.009, dlt = s.member.type !== 'pilastro' && st.xd != null ? redistribution(st.xd, U.mat.concrete) : null;
   return [
-    f.MR != null && !f.pureAxial ? (Math.min(Math.abs(f.MRx), Math.abs(f.MRy)) > 1e-3 * f.MR ? ['M_{Rd,x}; M_{Rd,y}', `${sig(f.MRx / 1e6)}; ${sig(f.MRy / 1e6)} kNm`, 'big'] : ['M_{Rd}', `${sig((Math.abs(f.MRx) > Math.abs(f.MRy) ? f.MRx : f.MRy) / 1e6, 4)} kNm`, 'big']) : null,
-    Math.abs(dN) > 0.05 ? ['N con torsione', `${sig(a.N / 1e3)} kN`] : null, moved ? [`M ${cause}`, `${sig(a.Mx / 1e6)}${Math.abs(a.My) > 1 ? `; ${sig(a.My / 1e6)}` : ''} kNm`] : null,
-    ['Rottura', failureText(st, U.sec).replace(/^Rottura /, '')], ['ε_{c}', `${fmt(st.eTop * 1e3, 2)}‰`, 'c'], st.eps != null ? ['ε_{s}', `${fmt(st.eps * 1e3, 2)}‰${st.eps >= U.sec.steel.eyd ? ' (snervato)' : ''}`, 't'] : null, st.sigS != null ? ['σ_{s}', `${fmt(Math.abs(st.sigS), 1)} MPa`, 't'] : null,
+    f.MR != null && !f.pureAxial ? (Math.min(Math.abs(f.MRx), Math.abs(f.MRy)) > 1e-3 * f.MR ? ['M_{Rd,x}; M_{Rd,y}', `${sM(f.MRx / 1e6)}; ${tM(f.MRy / 1e6)}`, 'big'] : ['M_{Rd}', tM((Math.abs(f.MRx) > Math.abs(f.MRy) ? f.MRx : f.MRy) / 1e6, 4), 'big']) : null,
+    Math.abs(dN) > 0.05 ? ['N con torsione', tF(a.N / 1e3)] : null, moved ? [`M ${cause}`, `${sM(a.Mx / 1e6)}${Math.abs(a.My) > 1 ? `; ${sM(a.My / 1e6)}` : ''} ${UNIT.m}`] : null,
+    ['Rottura', failureText(st, U.sec).replace(/^Rottura /, '')], ['ε_{c}', `${fmt(st.eTop * 1e3, 2)}‰`, 'c'], st.eps != null ? ['ε_{s}', `${fmt(st.eps * 1e3, 2)}‰${st.eps >= U.sec.steel.eyd ? ' (snervato)' : ''}`, 't'] : null, st.sigS != null ? ['σ_{s}', `${fS(Math.abs(st.sigS), 1)} ${UNIT.s}`, 't'] : null,
     ['Asse neutro x', ln(st.x)], st.d ? ['Altezza utile d', ln(st.d)] : null, st.xd != null ? ['x/d', fmt(st.xd, 3)] : null, dlt != null && Math.abs(L.load.N) < 1 ? ['Ridistribuzione δ', dlt >= 1 ? 'non ammessa' : `≥ ${fmt(dlt, 2)}`] : null, biax && (!R.kind || R.kind.id === 'deviata' || Math.abs(st.ny) > 0.009) ? ['Inclinazione asse neutro', `${fmt(neutralAngle(st), 1)}°`] : null,
     st.tendonStrain && st.tendonStrain.length ? ['ε_{sp}', `${fmt(Math.max(...st.tendonStrain) * 1e3, 2)}‰`] : null, f.stab && (f.stab.x && f.stab.x.e2 || f.stab.y && f.stab.y.e2) ? ['Eccentricità 2° ordine', ['x', 'y'].filter((a) => f.stab[a] && f.stab[a].e2).map((a) => ln(f.stab[a].e2)).join('; ')] : null,
   ];
@@ -95,11 +96,11 @@ const kNm = 1e6, cur = (v) => `${fmt(v * 1e6, 2)}`;
 /** I tre passi della fessurazione per la combinazione scelta: decompressione, formazione, ampiezza. */
 export function crackRows(s, R, L) {
   const q = L.state; if (!q) return null;
-  const M = Math.hypot(L.load.Mx, L.load.My), N = L.load.N, w = L.crack, by = q.w != null && q.w !== L.index ? R.loads[q.w] : null, pull = N < 0, of = (k) => (pull ? `al ${fmt(k * 100, 0)}% del carico` : `${sig(k * M)} kNm`);
-  const step = (k, never) => (k <= 1e-9 ? (pull ? 'subito' : M > 0 && k > -1e-9 ? '0 kNm' : 'subito') : Number.isFinite(k) && (pull || M > 0) ? of(k) : never);
+  const M = Math.hypot(L.load.Mx, L.load.My), N = L.load.N, w = L.crack, by = q.w != null && q.w !== L.index ? R.loads[q.w] : null, pull = N < 0, of = (k) => (pull ? `al ${fmt(k * 100, 0)}% del carico` : tM(k * M));
+  const step = (k, never) => (k <= 1e-9 ? (pull ? 'subito' : M > 0 && k > -1e-9 ? `0 ${UNIT.m}` : 'subito') : Number.isFinite(k) && (pull || M > 0) ? of(k) : never);
   return [
-    pull ? null : ['M della combinazione', `${sig(M)} kNm`], [pull ? 'Decompressione' : 'M_{dec} di decompressione', step(q.k[0], 'mai')], [pull ? 'Formazione delle fessure' : 'M_{fess} di formazione', step(q.k[1], 'mai')],
-    ['σ_{ct} sezione integra', `${fmt(Math.max(0, q.st), 2)} MPa (limite ${fmt(R.mat.concrete.fctm / 1.2, 2)})`],
+    pull ? null : ['M della combinazione', tM(M)], [pull ? 'Decompressione' : 'M_{dec} di decompressione', step(q.k[0], 'mai')], [pull ? 'Formazione delle fessure' : 'M_{fess} di formazione', step(q.k[1], 'mai')],
+    ['σ_{ct} sezione integra', `${fS(Math.max(0, q.st), 2)} ${UNIT.s} (limite ${fS(R.mat.concrete.fctm / 1.2, 2)})`],
     ['Stato', q.w === null ? 'non fessurata' : by ? `fessurata dalla «${loadName(by.load, by.index)}»` : 'fessurata', q.w === null ? '' : 't'],
     w && w.cracked ? ['w_{k}', `${fmt(w.wk, 3)} mm`, 'big'] : null, w && w.cracked ? ['Distanza fra le fessure Δ_{sm}', `${fmt(w.sm / 10, 1)} cm`] : null, w && w.cracked ? ['ε_{sm}', `${fmt(w.esm * 1e3, 3)}‰`] : null,
   ].filter(Boolean);
@@ -118,7 +119,7 @@ export function curvRows(L) {
   return { rows: [
     ['φ', ...two((v) => (v.phi ? fmt(v.phi, 2) : '–'))], ['ε_{cs} [‰]', ...two((v) => (v.esh ? fmt(v.esh * 1e3, 2) : '–'))],
     ['χ_{1} integra', ...two((v) => cur(a(v.one.k)))], ['χ_{2} fessurata', ...two((v) => (v.two.ok ? cur(a(v.two.k)) : '–'))], ['ζ', ...two((v) => fmt(v.zeta, 2))],
-    ['χ_{m}', ...two((v) => cur(a(v.k))), 'main'], M > 0 ? ['M/χ_{m} [kNm^{2}]', ...two((v) => (Math.abs(a(v.k)) > 1e-12 ? sig(M / a(v.k) / 1e9, 4) : '–'))] : null,
+    ['χ_{m}', ...two((v) => cur(a(v.k))), 'main'], M > 0 ? [`M/χ_{m} [${UNIT.m}^{2}]`, ...two((v) => (Math.abs(a(v.k)) > 1e-12 ? sig(M / a(v.k) / (UNIT.M * 1e3), 4) : '–'))] : null,
   ].filter(Boolean), side };
 }
 function Curvature(s, R, L) {
@@ -126,7 +127,7 @@ function Curvature(s, R, L) {
   const st = L.state, M = Math.hypot(L.load.Mx, L.load.My), held = st.d !== null && st.k[2] > 1 - 1e-9;
   return h('section', { class: 'box', key: 'cur' }, h('h3', null, 'Curvatura della sezione', h('small', null, rich('χ in 10^{−3} 1/m'))),
     h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'breve'), h('th', null, 'lungo'))), h('tbody', null, d.rows.map(([t, a, b, c]) => h('tr', { class: c || '' }, h('th', null, rich(t)), h('td', null, a), h('td', null, b))))),
-    h('p', { class: 'hint' }, rich(st.d === null ? `Trazione sotto f_{ctm}: conta la sezione integra, χ_{m} = χ_{1}.` : held ? `Il momento è sotto M_{f}${L.load.N >= 0 && Number.isFinite(st.k[2]) ? ` = ${sig(st.k[2] * M)} kNm` : ''}, ma le fessure ci sono già per la «${loadName(R.loads[st.d].load, st.d)}»: si usa β = 1.` : L.load.N >= 0 ? `M_{f} = ${sig(st.k[2] * M)} kNm, con σ_{ct} = f_{ctm}.` : `Le fessure si formano al ${fmt(st.k[2] * 100, 0)}% del carico, con σ_{ct} = f_{ctm}.`)),
+    h('p', { class: 'hint' }, rich(st.d === null ? `Trazione sotto f_{ctm}: conta la sezione integra, χ_{m} = χ_{1}.` : held ? `Il momento è sotto M_{f}${L.load.N >= 0 && Number.isFinite(st.k[2]) ? ` = ${tM(st.k[2] * M)}` : ''}, ma le fessure ci sono già per la «${loadName(R.loads[st.d].load, st.d)}»: si usa β = 1.` : L.load.N >= 0 ? `M_{f} = ${tM(st.k[2] * M)}, con σ_{ct} = f_{ctm}.` : `Le fessure si formano al ${fmt(st.k[2] * 100, 0)}% del carico, con σ_{ct} = f_{ctm}.`)),
     d.side ? h('p', { class: 'hint' }, 'Le curvature sono nel piano del momento; la sezione si incurva anche di lato.') : null);
 }
 
@@ -134,8 +135,8 @@ function Curvature(s, R, L) {
 export function mkRows(d) {
   const k = (v) => `${fmt(v * 1e6, 2)}·10^{−3} 1/m`, q = d.duct;
   return [
-    q ? ['Prima plasticizzazione', q.by === 'acciaio' ? 'acciaio a f_{yd}' : 'calcestruzzo a ε_{c2}'] : null, q ? ["M'_{yd}", `${sig(q.M1 / kNm)} kNm`] : null, q ? ["φ'_{yd}", k(q.k1)] : null, q && q.mu ? ["φ_{yd} = φ'_{yd}·M_{Rd}/M'_{yd}", k(q.kyd)] : null,
-    ['M_{Rd}', `${sig(d.MRd / kNm, 4)} kNm`], ['φ_{u}', k(d.ku)], ['Rottura', `lato ${d.end}`], q && q.mu ? ['Duttilità μ_{φ} = φ_{u}/φ_{yd}', fmt(q.mu, 2), 'big'] : null,
+    q ? ['Prima plasticizzazione', q.by === 'acciaio' ? 'acciaio a f_{yd}' : 'calcestruzzo a ε_{c2}'] : null, q ? ["M'_{yd}", tM(q.M1 / kNm)] : null, q ? ["φ'_{yd}", k(q.k1)] : null, q && q.mu ? ["φ_{yd} = φ'_{yd}·M_{Rd}/M'_{yd}", k(q.kyd)] : null,
+    ['M_{Rd}', tM(d.MRd / kNm, 4)], ['φ_{u}', k(d.ku)], ['Rottura', `lato ${d.end}`], q && q.mu ? ['Duttilità μ_{φ} = φ_{u}/φ_{yd}', fmt(q.mu, 2), 'big'] : null,
   ].filter(Boolean);
 }
 /** Note al diagramma, valide anche per la relazione. */
@@ -149,7 +150,7 @@ export function mkNotes(s, d) {
 }
 function Mk(s, R, L) {
   const d = dataMK(R.section, R, axisOf(s, 'axisK'), L.index); if (!d || d.reason) return null;
-  return h('section', { class: 'box', key: 'mk' }, h('h3', null, 'Momento–curvatura', h('small', null, `a N = ${sig(d.N / 1e3, 4)} kN`)), dl(mkRows(d)), mkNotes(s, d).map((t) => h('p', { class: 'hint' }, rich(t))),
+  return h('section', { class: 'box', key: 'mk' }, h('h3', null, 'Momento–curvatura', h('small', null, `a N = ${tF(d.N / 1e3, 4)}`)), dl(mkRows(d)), mkNotes(s, d).map((t) => h('p', { class: 'hint' }, rich(t))),
     h('p', { class: 'hint' }, 'Materiali di progetto, calcestruzzo senza l’effetto delle staffe (confinamento), che è in via di sviluppo. È un’informazione in più: non cambia l’esito.'));
 }
 
@@ -161,23 +162,23 @@ function copyMoment(k, M) {
 
 function Moments(R, L) {
   const q = momentsOf(R, L.index), k = R.kind; if (!q) return null;
-  const copy = (id, v) => (v ? h('button', { type: 'button', class: 'mr', title: 'Copia nelle sollecitazioni', onclick: () => copyMoment(id, v.M) }, sig(v.M, 4)) : '–'), cell = (id) => copy(id, q[id]);
+  const copy = (id, v) => (v ? h('button', { type: 'button', class: 'mr', title: 'Copia nelle sollecitazioni', onclick: () => copyMoment(id, v.M) }, sM(v.M, 4)) : '–'), cell = (id) => copy(id, q[id]);
   const head = (title, small) => h('h3', null, h('span', null, rich(title)), small ? h('small', null, rich(small)) : null);
   if (k.id !== 'deviata') {
     // verifica retta: prima l'asse del momento, poi l'altro per confronto
-    const a = k.axis, b = a === 'x' ? 'y' : 'x', val = (v) => (v ? sig(v.M, 4) : '–'), line = (t, p, n, cls) => h('tr', { class: cls || '' }, h('th', null, rich(t)), h('td', null, p), h('td', null, n));
-    return h('section', { class: 'box', key: 'mom' }, k.id === 'retta' ? head('Momento resistente M_{Rd}', 'N = 0') : head('Momento resistente M_{Rd}', `a N = ${sig(q.N, 4)} kN`),
+    const a = k.axis, b = a === 'x' ? 'y' : 'x', val = (v) => (v ? sM(v.M, 4) : '–'), line = (t, p, n, cls) => h('tr', { class: cls || '' }, h('th', null, rich(t)), h('td', null, p), h('td', null, n));
+    return h('section', { class: 'box', key: 'mom' }, k.id === 'retta' ? head('Momento resistente M_{Rd}', 'N = 0') : head('Momento resistente M_{Rd}', `a N = ${tF(q.N, 4)}`),
       h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'positivo'), h('th', null, 'negativo'))), h('tbody', null,
-        line(`M_{${a}} [kNm]`, q.free ? copy(a, q.free.p) : cell(a + 'p'), q.free ? copy(a, q.free.n) : cell(a + 'n'), 'main'),
+        line(`M_{${a}} [${UNIT.m}]`, q.free ? copy(a, q.free.p) : cell(a + 'p'), q.free ? copy(a, q.free.n) : cell(a + 'n'), 'main'),
         q.free ? line(`M_{${a}}, asse neutro ${a === 'x' ? 'orizzontale' : 'verticale'}`, val(q[a + 'p']), val(q[a + 'n']), 'side') : null,
-        line(`M_{${b}} [kNm], per confronto`, val(q[b + 'p']), val(q[b + 'n']), 'side'))));
+        line(`M_{${b}} [${UNIT.m}], per confronto`, val(q[b + 'p']), val(q[b + 'n']), 'side'))));
   }
-  return h('section', { class: 'box', key: 'mom' }, h('h3', null, h('span', null, rich(`Momenti resistenti a N = ${sig(q.N, 4)} kN`))), h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'positivo'), h('th', null, 'negativo'))), h('tbody', null, h('tr', null, h('th', null, rich('M_{x} [kNm]')), h('td', null, cell('xp')), h('td', null, cell('xn'))), h('tr', null, h('th', null, rich('M_{y} [kNm]')), h('td', null, cell('yp')), h('td', null, cell('yn'))))));
+  return h('section', { class: 'box', key: 'mom' }, h('h3', null, h('span', null, rich(`Momenti resistenti a N = ${tF(q.N, 4)}`))), h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, ''), h('th', null, 'positivo'), h('th', null, 'negativo'))), h('tbody', null, h('tr', null, h('th', null, rich(`M_{x} [${UNIT.m}]`)), h('td', null, cell('xp')), h('td', null, cell('xn'))), h('tr', null, h('th', null, rich(`M_{y} [${UNIT.m}]`)), h('td', null, cell('yp')), h('td', null, cell('yn'))))));
 }
 
 /** Pali o bulloni: sforzo in ogni barra, positivo se di compressione. */
 function BarForces(R, L) {
-  return h('section', { class: 'box', key: 'bf' }, h('h3', null, 'Sforzi nelle barre', h('small', null, 'compressione positiva')), h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, 'Barra'), h('th', null, 'σ [MPa]'), h('th', null, 'N [kN]'))), h('tbody', null, R.bars.map((b, i) => h('tr', null, h('th', null, String(i + 1)), h('td', null, sig(-L.el.barStress[i])), h('td', null, sig((-L.el.barStress[i] * b.A) / 1e3, 4)))))));
+  return h('section', { class: 'box', key: 'bf' }, h('h3', null, 'Sforzi nelle barre', h('small', null, 'compressione positiva')), h('table', { class: 'mt' }, h('thead', null, h('tr', null, h('th', null, 'Barra'), h('th', null, `σ [${UNIT.s}]`), h('th', null, `N [${UNIT.f}]`))), h('tbody', null, R.bars.map((b, i) => h('tr', null, h('th', null, String(i + 1)), h('td', null, sS(-L.el.barStress[i])), h('td', null, sF((-L.el.barStress[i] * b.A) / 1e3, 4)))))));
 }
 
 /** All'avvio, con la sezione ancora vuota: i lavori lasciati da finestre chiuse. Gli altri sono in «Apri». */

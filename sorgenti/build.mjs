@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url)), src = path.join(root, 'src'), pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const order = [], state = new Map(), mods = new Map();
+const order = [], state = new Map(), mods = new Map(), given = new Map();
 
 function visit(file, from) {
   const id = path.relative(src, file).replace(/\\/g, '/');
@@ -15,7 +15,7 @@ function visit(file, from) {
   state.set(id, 'open');
   let code = fs.readFileSync(file, 'utf8'); const exp = new Map();
   const names = (t) => t.split(',').map((q) => q.trim()).filter(Boolean).map((q) => q.split(/\s+as\s+/).map((v) => v.trim()));
-  code = code.replace(/^import\s*\{([^}]*)\}\s*from\s*'([^']+)';?[ \t]*$/gm, (_, list, p) => { const dep = visit(path.resolve(path.dirname(file), p), id); return `const { ${names(list).map(([a, b]) => (b ? `${a}: ${b}` : a)).join(', ')} } = M['${dep}'];`; });
+  code = code.replace(/^import\s*\{([^}]*)\}\s*from\s*'([^']+)';?[ \t]*$/gm, (_, list, p) => { const dep = visit(path.resolve(path.dirname(file), p), id); for (const [a] of names(list)) if (!given.get(dep).has(a)) throw new Error(`${id} importa «${a}», che ${dep} non esporta: un nome per ogni riga «export const»`); return `const { ${names(list).map(([a, b]) => (b ? `${a}: ${b}` : a)).join(', ')} } = M['${dep}'];`; });
   if (/^import\s/m.test(code)) throw new Error(`Import non gestito in ${id}: ${/^import\s.*$/m.exec(code)[0]}`);
   code = code.replace(/^export\s*\{([^}]*)\};?[ \t]*$/gm, (_, list) => { for (const [a, b] of names(list)) exp.set(b || a, a); return ''; });
   code = code.replace(/^export\s+(async\s+function|function|class|const|let)\s+([A-Za-z_$][\w$]*)/gm, (_, k, n) => { exp.set(n, n); if (k === 'let') throw new Error(`export let non gestito in ${id}: ${n}`); return `${k} ${n}`; });
@@ -23,7 +23,7 @@ function visit(file, from) {
   // le importazioni in fondo al file vanno in testa: i const non sono sollevati
   const heads = []; code = code.replace(/^const \{[^}]*\} = M\['[^']+'\];$/gm, (l) => { heads.push(l); return ''; });
   mods.set(id, `// ---- ${id}\nM['${id}'] = (() => {\n${heads.join('\n')}\n${code.trim()}\nreturn { ${[...exp].map(([a, b]) => (a === b ? a : `${a}: ${b}`)).join(', ')} };\n})();\n`);
-  order.push(id); state.set(id, 'done');
+  given.set(id, exp); order.push(id); state.set(id, 'done');
   return id;
 }
 visit(path.join(src, 'ui', 'app.js'), '');

@@ -4,6 +4,7 @@
 import { PARTS, partOf, scoped, verify } from '../app/scope.js';
 import { newProject, parseProject, serializeProject, withId, isEmptySection } from '../app/project.js';
 import { makeSection } from '../app/model.js';
+import { UNIT, setForces } from '../app/units.js';
 
 // chiavi con il nome usato fino alla 1.4.1: cambiarle farebbe perdere il lavoro salvato da solo
 const SLOT = 'armaslu.progetto.', PREF = 'armaslu.preferenze', WIN = 'armaslu.finestra';
@@ -32,7 +33,7 @@ const files = (mode, fn) => new Promise((ok) => {
 });
 
 export const PREF_DEFAULTS = {
-  theme: 'auto', part: 'slu', panels: { kind: true, shape: true, bars: true, stirrups: true, mat: true, member: true, calc: false, sle: true, tendons: true, only: true }, groups: {},
+  theme: 'auto', forces: 'kN', part: 'slu', panels: { kind: true, shape: true, bars: true, stirrups: true, mat: true, member: true, calc: false, sle: true, tendons: true, only: true }, groups: {},
   view: { dims: true, labels: true, axes: false, stress: true, diagrams: true }, tab: 'section', tabE: 'section', time: 'lungo', tableH: 236, axisNM: 'x', axisMK: 'x', axisK: 'd', concretes: [], steels: [], design: {}, report: {}, updates: true, skip: '',
 };
 
@@ -170,6 +171,7 @@ export function dropLeft() { for (const q of S.left) drop(q.id); S.left = []; re
 export async function start(given) {
   const pr = disk.get(PREF);
   try { const d = pr ? JSON.parse(pr) : {}; S.prefs = { ...PREF_DEFAULTS, ...d, panels: { ...PREF_DEFAULTS.panels, ...d.panels }, view: { ...PREF_DEFAULTS.view, ...d.view } }; } catch { S.prefs = clone(PREF_DEFAULTS); }
+  setForces(S.prefs.forces); S.prefs.forces = UNIT.id;
   const all = slots(), use = (q) => { try { S.p = parseProject(q.json); S.file = { name: q.name || '', handle: null, dirty: !!q.dirty }; S.slot = q.id; return true; } catch { return false; } };
   let was = null, note = null, mine = null;
   try { was = sessionStorage.getItem(WIN); } catch { /* memoria non disponibile */ }
@@ -188,4 +190,6 @@ export async function start(given) {
   return { note, resumed: !!mine };
 }
 export function setPrefs(fn) { fn(S.prefs); disk.set(PREF, JSON.stringify(S.prefs)); redraw(); }
+/** Unita' di forze, momenti e tensioni. I dati restano in kN e MPa; i risultati si rifanno perche' alcuni testi e i grafici tengono i numeri gia' convertiti. */
+export function setForcesUnit(id) { setForces(id); S.results.clear(); setPrefs((p) => { p.forces = UNIT.id; }); redraw(true); }
 export { makeSection, clone };

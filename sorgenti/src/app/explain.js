@@ -4,15 +4,19 @@
 import { barArea } from '../engine/materials.js';
 import { anchorageLength, GAMMA_RD } from '../engine/checks.js';
 import { LOAD_TYPES } from './model.js';
-import { fmt, sig } from './format.js';
+import { fmt } from './format.js';
 import { failureText, redistribution, dissipative } from './analysis.js';
+import { UNIT, sM, fF, fS, tF, tM, tS, shownIn } from './units.js';
 
 const cm = (v, d = 1) => `${fmt(v / 10, d)} cm`;
 const cm2 = (v, d = 2) => `${fmt(v / 100, d)} cm^{2}`;
-const kN = (v) => `${sig(v / 1e3)} kN`;
-const kNm = (v) => `${sig(v / 1e6)} kNm`;
+const kN = (v) => tF(v / 1e3);
+const kNm = (v) => tM(v / 1e6);
 const mille = (v, d = 2) => `${fmt(v * 1e3, d)}‰`;
-const mpa = (v) => `${sig(v)} MPa`;
+const mpa = (v) => tS(v);
+const mpa2 = (v) => `${fS(v, 2)} ${UNIT.s}`;
+/** Le formule della norma con f_{yk} da solo valgono in MPa. */
+const inMPa = () => (UNIT.id === 'kN' ? '' : ', con f_{yk} in MPa');
 const pitch = (v) => fmt(v / 10, v % 10 ? 1 : 0);
 
 /** Documento e punto a cui rimanda una verifica: le sigle che cominciano per C sono della Circolare. */
@@ -21,10 +25,10 @@ export const refText = (ref) => (/^(Tab\. |\[)?C\d/.test(ref) ? `Circolare 7/201
 const digits = (q) => (q.unit === 'mm' && q.id === 'w' ? 3 : ['cm²', 'MPa', '%'].includes(q.unit) ? (Math.abs(q.limit) >= 100 ? 0 : 2) : q.unit === 'mm' ? 0 : q.unit === 'mm²/m' ? 0 : q.unit === 'kN' || q.unit === 'kNm' ? 1 : Math.abs(q.limit) >= 20 ? 1 : 3);
 /** Valore e limite come testo, es. "164 ≤ 187 kN"; con fine i millimetri hanno un decimale quando serve. */
 export function valueText(q) {
-  if (q.shown) return q.shown;
-  const d = digits(q), t = (v) => (Number.isFinite(v) ? fmt(v, q.fine && Math.abs(v - Math.round(v)) >= 0.05 ? 1 : d) : '∞');
+  if (q.shown) { const [k, a, b] = q.shown; return k === 'N' ? `N ${fF(a, 0)} / ${fF(b, 0)} ${UNIT.f}` : `M ${sM(a)} / ${sM(b)} ${UNIT.m}`; }
+  const w = shownIn(q.unit), d = Math.max(0, digits(q) - w.less), t = (v) => (Number.isFinite(v) ? fmt(v / w.k, q.fine && Math.abs(v - Math.round(v)) >= 0.05 ? 1 : d) : '∞');
   if (q.id === 's-max' && !Number.isFinite(q.value)) return `servono ogni ${t(q.limit)} mm`;
-  return `${t(q.value)} ${q.op === '>=' ? (q.ok ? '≥' : '<') : q.ok ? '≤' : '>'} ${t(q.limit)}${q.unit ? ' ' + q.unit.replace('²', '^{2}') : ''}`;
+  return `${t(q.value)} ${q.op === '>=' ? (q.ok ? '≥' : '<') : q.ok ? '≤' : '>'} ${t(q.limit)}${w.u ? ' ' + (w.u === q.unit ? w.u.replace('²', '^{2}') : w.u) : ''}`;
 }
 export const unmetText = (n) => (n === 1 ? '1 limite normativo non rispettato' : `${n} limiti normativi non rispettati`);
 export const isBlank = (l) => ['N', 'Mx', 'My', 'Vy', 'Vx', 'T'].every((k) => !l[k]);
@@ -94,7 +98,7 @@ export function shearLines(h, s, mat) {
   if (h.plain) {
     out.push(`d = ${cm(h.d)}, b_{w} = ${cm(h.bw)}, k = 1 + (200/d)^{1/2} = ${fmt(h.k, 2)}, ρ_{l} = ${fmt(h.rho * 100, 2)}%`);
     if (h.tension) out.push('Sezione tesa: senza staffe la resistenza a taglio è nulla.');
-    else out.push(`V_{Rd} = [0,18·k·(100·ρ_{l}·f_{ck})^{1/3}/γ_{c} + 0,15·σ_{cp}]·b_{w}·d = ${kN(h.VRd)}, con minimo v_{min} = 0,035·k^{3/2}·f_{ck}^{1/2} = ${mpa(h.vmin)}`);
+    else out.push(`V_{Rd} = [0,18·k·(100·ρ_{l}·f_{ck})^{1/3}/γ_{c} + 0,15·σ_{cp}]·b_{w}·d = ${kN(h.VRd)}, con minimo v_{min} = 0,035·k^{3/2}·f_{ck}^{1/2} = ${mpa(h.vmin)}${UNIT.id === 'kN' ? '' : ' (formule con f_{ck} e σ_{cp} in MPa)'}`);
     return out;
   }
   if (h.G.round) out.push(`Sezione circolare equivalente (Clarke e Birjandi): b_{w} = ${cm(h.bw)}, d = ${cm(h.d)}, efficienza delle staffe 0,85`);
@@ -125,21 +129,21 @@ function torsionLines(q, s, R) {
 function serviceLines(q, s, R) {
   const L = R.loads[q.load], k = q.stage, el = k.el, c = R.mat.concrete, a = R.mat.steel, two = L.stages.length > 1;
   if (!el.ok) return [];
-  const out = [two ? `Decide il calcolo a ${k.id} termine: n = ${fmt(s.opts.EsE, 0)}${k.phi != null ? `·(1 + ${fmt(k.phi, 2)})` : ''}/E_{cm} = ${fmt(k.n, 2)}` : '', `N = ${kN(L.load.N * 1e3)}, M_{x} = ${kNm(L.load.Mx * 1e6)}${L.load.My ? `, M_{y} = ${kNm(L.load.My * 1e6)}` : ''}; n = ${fmt(k.n, k.n % 1 ? 2 : 0)}${Number.isFinite(el.x) ? `, x = ${cm(el.x)}` : ''}`];
+  const out = [two ? `Decide il calcolo a ${k.id} termine: n = ${fS(s.opts.EsE, 0)}${k.phi != null ? `·(1 + ${fmt(k.phi, 2)})` : ''}/E_{cm} = ${fmt(k.n, 2)}` : '', `N = ${kN(L.load.N * 1e3)}, M_{x} = ${kNm(L.load.Mx * 1e6)}${L.load.My ? `, M_{y} = ${kNm(L.load.My * 1e6)}` : ''}; n = ${fmt(k.n, k.n % 1 ? 2 : 0)}${Number.isFinite(el.x) ? `, x = ${cm(el.x)}` : ''}`];
   if (q.id === 'sc-rara') out.push(`σ_{c} = ${mpa(q.value)} ≤ ${q.limit < 0.59 * c.fck ? '0,80·' : ''}0,60·f_{ck} = ${mpa(q.limit)}`);
   if (q.id === 'sc-qp') out.push(`σ_{c} = ${mpa(q.value)} ≤ ${q.limit < 0.44 * c.fck ? '0,80·' : ''}0,45·f_{ck} = ${mpa(q.limit)}`);
   if (q.id.startsWith('sc-') && q.limit < (q.id === 'sc-rara' ? 0.59 : 0.44) * c.fck) out.push('Elemento piano più sottile di 50 mm: limite ridotto del 20% (par. 4.1.2.2.5.1).');
   if (q.id === 'ss-rara') out.push(`σ_{s} = ${mpa(q.value)} ≤ 0,80·f_{yk} = ${mpa(0.8 * a.fyk)}`);
   if (q.id === 'sp-rara') out.push(`σ_{p} = ${mpa(q.value)} ≤ 0,80·f_{p(0,1)k} = ${mpa(0.8 * s.tendonSteel.fyk)}`);
-  if (q.id === 'dec') out.push(`Sezione interamente reagente: trazione massima nel calcestruzzo ${fmt(q.value, 2)} MPa. La sezione deve restare tutta compressa, perché i cavi sono sensibili alla corrosione.`);
-  if (q.id === 'for') out.push(`Sezione interamente reagente: σ_{ct} = ${fmt(q.value, 2)} MPa ≤ f_{ctm}/1,2 = ${fmt(q.limit, 2)} MPa`);
+  if (q.id === 'dec') out.push(`Sezione interamente reagente: trazione massima nel calcestruzzo ${mpa2(q.value)}. La sezione deve restare tutta compressa, perché i cavi sono sensibili alla corrosione.`);
+  if (q.id === 'for') out.push(`Sezione interamente reagente: σ_{ct} = ${mpa2(q.value)} ≤ f_{ctm}/1,2 = ${mpa2(q.limit)}`);
   if (q.id === 'w') {
     const w = k.crack;
     const st = L.state, f = c.fctm / 1.2, ntc = s.opts.crackNtc;
-    if (w.whole) out.push(`${ntc ? `Sezione omogeneizzata non fessurata, n = E_{s}/E_{cm} = ${fmt(st.n, 2)}` : 'Sezione non fessurata, solo calcestruzzo'}: σ_{ct} = ${fmt(Math.max(0, st.st), 2)} MPa ≤ f_{ctm}/1,2 = ${fmt(f, 2)} MPa [4.1.13]. Le fessure non si formano in questa né in altre combinazioni di esercizio dello stesso verso.`);
+    if (w.whole) out.push(`${ntc ? `Sezione omogeneizzata non fessurata, n = E_{s}/E_{cm} = ${fmt(st.n, 2)}` : 'Sezione non fessurata, solo calcestruzzo'}: σ_{ct} = ${mpa2(Math.max(0, st.st))} ≤ f_{ctm}/1,2 = ${mpa2(f)} [4.1.13]. Le fessure non si formano in questa né in altre combinazioni di esercizio dello stesso verso.`);
     else if (!w.cracked) out.push('Armatura non tesa: nessuna fessura.');
     else {
-      if (st) out.push(st.w === q.load ? `Le fessure si formano: con la sezione ${ntc ? 'omogeneizzata non fessurata' : 'non fessurata, solo calcestruzzo,'} σ_{ct} = ${fmt(st.st, 2)} MPa > f_{ctm}/1,2 = ${fmt(f, 2)} MPa [4.1.13]` : `In questa combinazione σ_{ct} = ${fmt(Math.max(0, st.st), 2)} MPa ≤ f_{ctm}/1,2, ma la sezione è già fessurata dalla combinazione «${R.loads[st.w].load.name || LOAD_TYPES[R.loads[st.w].load.type].label}».`);
+      if (st) out.push(st.w === q.load ? `Le fessure si formano: con la sezione ${ntc ? 'omogeneizzata non fessurata' : 'non fessurata, solo calcestruzzo,'} σ_{ct} = ${mpa2(st.st)} > f_{ctm}/1,2 = ${mpa2(f)} [4.1.13]` : `In questa combinazione σ_{ct} = ${mpa2(Math.max(0, st.st))} ≤ f_{ctm}/1,2, ma la sezione è già fessurata dalla combinazione «${R.loads[st.w].load.name || LOAD_TYPES[R.loads[st.w].load.type].label}».`);
       out.push(`σ_{s} = ${mpa(w.sigS)}, h_{c,ef} = ${cm(w.hcef)}, ρ_{eff} = A_{s}/A_{c,eff} = ${fmt(w.rho * 100, 2)}%, φ_{eq} = ${fmt(w.phi, 1)} mm`);
       if (w.ring) out.push('Sezione rotonda: A_{c,eff} è l’anello lungo il bordo, spesso h_{c,ef}, diviso fra le barre (qui una barra con la sua parte). È un’interpretazione, perché le figure della Circolare mostrano solo sezioni a lati dritti.');
       else if (w.through) out.push('Sezione tutta tesa: i due lembi sono controllati separatamente, questo è il più gravoso.');
@@ -168,7 +172,7 @@ function capacityLines(q, s, R) {
   if (mem.type === 'trave') {
     const [o, sg, c] = w.low ? ['|', '−', '|'] : ['', '+', ''];
     return [`Decide l’estremo con momento ${w.low ? 'positivo, dove il sisma si sottrae ai carichi verticali' : 'negativo, dove il sisma si somma ai carichi verticali'}.`,
-      `V_{Ed} = ${o}V_{G} ${sg} γ_{Rd}·(M_{Rd}^{+} + M_{Rd}^{−})/l_{p}${c} = ${o}${kN(Math.abs(mem.Vg || 0) * 1e3)} ${sg} ${fmt(g.beamShear, 2)}·(${sig(w.M / 1e6)} + ${sig(w.Mn / 1e6)})/${fmt(mem.lp / 1000, 2)}${c} = ${kN(w.V)}`, ...shearLines(w.h, s, R.mat)];
+      `V_{Ed} = ${o}V_{G} ${sg} γ_{Rd}·(M_{Rd}^{+} + M_{Rd}^{−})/l_{p}${c} = ${o}${kN(Math.abs(mem.Vg || 0) * 1e3)} ${sg} ${fmt(g.beamShear, 2)}·(${sM(w.M / 1e6)} + ${sM(w.Mn / 1e6)})/${fmt(mem.lp / 1000, 2)}${c} = ${kN(w.V)}`, ...shearLines(w.h, s, R.mat)];
   }
   return [`N = ${kN(w.N)}: V_{Ed} = γ_{Rd}·${mem.cantilever ? 'M_{c,Rd}' : '(M_{c,Rd}^{s} + M_{c,Rd}^{i})'}/l_{p} = ${kN(w.V)}${mem.cantilever ? '' : ', con la stessa armatura in testa e al piede'}`, ...shearLines(w.h, s, R.mat)];
 }
@@ -204,8 +208,8 @@ function detailLines(q, s, R) {
     case 'b-min': return [col ? 'Dimensione minima della sezione: 25 cm' : 'Larghezza della trave: almeno 20 cm'];
     case 'b-h': return ['b/h ≥ 0,25'];
     case 'n14': return ['Almeno due barre φ14 superiori e inferiori per tutta la lunghezza'];
-    case 'rho-min': return [col ? '1% ≤ ρ ≤ 4%' : 'ρ = A_{s}/(b·h) ≥ 1,4/f_{yk}'];
-    case 'rho-max': return ['ρ ≤ ρ_{comp} + 3,5/f_{yk}'];
+    case 'rho-min': return [col ? '1% ≤ ρ ≤ 4%' : `ρ = A_{s}/(b·h) ≥ 1,4/f_{yk}${inMPa()}`];
+    case 'rho-max': return [`ρ ≤ ρ_{comp} + 3,5/f_{yk}${inMPa()}`];
     case 'comp': return [mem.zone ? 'In zona dissipativa ρ_{comp} ≥ 0,5·ρ' : 'ρ_{comp} ≥ 0,25·ρ'];
     case 's-crit': return [col ? `s ≤ min(${A ? '1/3' : '1/2'} del lato minore; ${A ? 125 : 175} mm; ${A ? 6 : 8}·φ_{l,min})` : `s ≤ min(d/4; ${A ? 175 : 225} mm; ${A ? 6 : 8}·φ_{l,min}; 24·φ_{st})`];
     case 'tied': return [`Barre trattenute da staffe o legature a non più di ${A ? 15 : 20} cm`];

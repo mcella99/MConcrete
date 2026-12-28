@@ -5,12 +5,13 @@ import { h } from './vdom.js';
 import { NUM, TXT } from './palette.js';
 import { text } from './scene.js';
 import { fmt, sig } from '../app/format.js';
+import { UNIT } from '../app/units.js';
 import { curvatureData, resistances } from '../app/analysis.js';
 import { LOCK } from '../app/scope.js';
 import { curvatureLine } from '../app/service.js';
 import { alongMoment } from '../engine/curvature.js';
 
-const P2 = (v) => v.toFixed(1), kN = 1e3, kNm = 1e6;
+const P2 = (v) => v.toFixed(1), kN = 1e3, kNm = 1e6;          // i dati delle combinazioni sono in kN e kNm, i grafici nelle unita' in uso (UNIT)
 
 export function niceTicks(a, b, n = 6) {
   const span = Math.max(1e-12, b - a), raw = span / n, p = Math.pow(10, Math.floor(Math.log10(raw))), step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((v) => v >= raw * 0.999) || 10 * p;
@@ -60,13 +61,13 @@ export function curveNM(R, axis, L) {
   return memo(R, `nm|${axis}|${axis === 'd' && L ? L.index : ''}|${L && L.sec !== R.sec ? L.load.type : ''}`, () => {
     const one = (sec) => {
       const free = R.skew && axis === R.kind.axis;
-      if (axis !== 'd' && !free) return sec.interaction(axis, 44).map((p) => ({ N: p.N / kN, M: p.M / kNm, eT: p.eTop, eB: p.eBot }));
+      if (axis !== 'd' && !free) return sec.interaction(axis, 44).map((p) => ({ N: p.N / UNIT.F, M: p.M / UNIT.M, eT: p.eTop, eB: p.eBot }));
       const a = free ? { Mx: axis === 'x' ? 1 : 0, My: axis === 'x' ? 0 : 1 } : L.flex.act, M = Math.hypot(a.Mx, a.My) || 1, ux = a.Mx / M, uy = a.My / M, { Nmin, Nmax } = sec.axialLimits(), up = [], dn = [];
       for (let i = 0; i <= 36; i++) {
         const t = 0.5 - 0.5 * Math.cos((Math.PI * i) / 36), N = Nmin + (Nmax - Nmin) * (0.0005 + 0.999 * t), B = sec.scaleN;
         const p = sec.check(N, ux * B, uy * B), q = sec.check(N, -ux * B, -uy * B);
-        if (p.MR) up.push({ N: N / kN, M: p.MR / kNm, eT: p.state.eTop, eB: p.state.eBot });
-        if (q.MR) dn.push({ N: N / kN, M: -q.MR / kNm, eT: q.state.eTop, eB: q.state.eBot });
+        if (p.MR) up.push({ N: N / UNIT.F, M: p.MR / UNIT.M, eT: p.state.eTop, eB: p.state.eBot });
+        if (q.MR) dn.push({ N: N / UNIT.F, M: -q.MR / UNIT.M, eT: q.state.eTop, eB: q.state.eBot });
       }
       return [...up, ...dn.reverse()];
     };
@@ -91,9 +92,9 @@ export function chartNM(o) {
   const { R, L, C, axis } = o, { main, extra } = curveNM(R, axis, L);
   const comp = (l) => { const a = l.flex.act || { N: l.load.N * kN, Mx: l.load.Mx * kNm, My: l.load.My * kNm }; return axis === 'y' ? a.My : axis === 'x' ? a.Mx : Math.hypot(a.Mx, a.My); };
   const off = (l) => { const a = l.flex.act; if (!a) return false; const M = Math.hypot(a.Mx, a.My); return axis === 'x' ? Math.abs(a.My) > 0.02 * M : axis === 'y' ? Math.abs(a.Mx) > 0.02 * M : false; };
-  const list = uls(R).filter((l) => axis !== 'd' || l === L).filter((l) => Number.isFinite(comp(l))), pts = list.map((l) => ({ l, N: (l.flex.act ? l.flex.act.N : l.load.N * kN) / kN, M: comp(l) / kNm, off: off(l) }));
+  const list = uls(R).filter((l) => axis !== 'd' || l === L).filter((l) => Number.isFinite(comp(l))), pts = list.map((l) => ({ l, N: (l.flex.act ? l.flex.act.N : l.load.N * kN) / UNIT.F, M: comp(l) / UNIT.M, off: off(l) }));
   const Ns = [...main.map((p) => p.N), ...pts.map((p) => p.N)], Ms = [...main.map((p) => p.M), ...pts.map((p) => p.M), 0];
-  const f = frame({ ...o, x: pad(Math.min(...Ns), Math.max(...Ns)), y: pad(Math.min(...Ms), Math.max(...Ms)), xlabel: 'N [kN]  (compressione positiva)', ylabel: axis === 'd' ? 'M nella direzione della combinazione [kNm]' : `M_{${axis}} [kNm]` });
+  const f = frame({ ...o, x: pad(Math.min(...Ns), Math.max(...Ns)), y: pad(Math.min(...Ms), Math.max(...Ms)), xlabel: `N [${UNIT.f}]  (compressione positiva)`, ylabel: axis === 'd' ? `M nella direzione della combinazione [${UNIT.m}]` : `M_{${axis}} [${UNIT.m}]` });
   const { X, Y } = f, kids = [...f.nodes];
   kids.push(h('path', { d: curve(main.map((p) => [p.N, p.M]), X, Y, true), fill: C.ink, 'fill-opacity': 0.05, stroke: C.ink, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
   if (extra) kids.push(h('path', { d: curve(extra.pts.map((p) => [p.N, p.M]), X, Y, true), fill: 'none', stroke: C.ink2, 'stroke-width': 1.6, 'stroke-dasharray': '6 4', 'stroke-linejoin': 'round' }));
@@ -101,10 +102,10 @@ export function chartNM(o) {
   if (cut) {
     // tratto resistente allo sforzo normale della combinazione, fra M_Rd negativo e positivo
     const x = P2(X(cut.N)), seg = (c, w) => h('line', { x1: x, x2: x, y1: P2(Y(cut.hi)), y2: P2(Y(cut.lo)), stroke: c, 'stroke-width': w });
-    kids.push(seg(C.acc, 7), seg(C.ink, 1.4), text(X(cut.N) + 9, o.h - f.m.b - 9, cut.N === 0 ? 'N = 0' : `N = ${sig(cut.N, 4)} kN`, { fill: C.ink, size: 12.5, weight: 600, anchor: 'start', halo: C.bg }));
+    kids.push(seg(C.acc, 7), seg(C.ink, 1.4), text(X(cut.N) + 9, o.h - f.m.b - 9, cut.N === 0 ? 'N = 0' : `N = ${sig(cut.N, 4)} ${UNIT.f}`, { fill: C.ink, size: 12.5, weight: 600, anchor: 'start', halo: C.bg }));
     for (const [M, t, dy] of [[cut.hi, '+', -9], [cut.lo, '−', 18]]) {
       const near = momentsAt(main, cut.N + 0.02 * (f.inv(o.w, 0)[0] - f.inv(0, 0)[0])), k = near ? (M > 0 ? near.hi > M : near.lo < M) : false, left = k && X(cut.N) > f.m.l + 120;
-      kids.push(h('circle', { cx: x, cy: P2(Y(M)), r: 4.5, fill: C.ink, stroke: C.bg, 'stroke-width': 2 }), text(X(cut.N) + (left ? -8 : 8), Y(M) + dy, `M_{Rd}^{${t}} = ${sig(M, 4)} kNm`, { fill: C.ink, size: 12.5, weight: 600, anchor: left ? 'end' : 'start', halo: C.bg }));
+      kids.push(h('circle', { cx: x, cy: P2(Y(M)), r: 4.5, fill: C.ink, stroke: C.bg, 'stroke-width': 2 }), text(X(cut.N) + (left ? -8 : 8), Y(M) + dy, `M_{Rd}^{${t}} = ${sig(M, 4)} ${UNIT.m}`, { fill: C.ink, size: 12.5, weight: 600, anchor: left ? 'end' : 'start', halo: C.bg }));
     }
   }
   for (const p of pts) if (p !== sel) kids.push(mark(X(p.N), Y(p.M), p.l.flex.ok, C, { hollow: p.off }));
@@ -124,31 +125,31 @@ export function chartNM(o) {
 export function cutNM(R, L, axis) {
   if (!L || !R.kind || R.kind.id === 'deviata' || axis !== R.kind.axis) return null;
   const q = momentsOf(R, L.index), p = q && (q.free ? q.free.p : q[axis + 'p']), n = q && (q.free ? q.free.n : q[axis + 'n']);
-  return p && n ? { N: q.N, hi: p.M, lo: n.M } : null;
+  return p && n ? { N: q.N / UNIT.kF, hi: p.M / UNIT.kM, lo: n.M / UNIT.kM } : null;
 }
 
 // ---------------------------------------------------------------- dominio Mx-My
 
 export function sliceMM(R, L) {
   const N = L ? (L.flex && L.flex.act ? L.flex.act.N : L.load.N * kN) : 0, sec = (L && L.sec) || R.sec;
-  return memo(R, `mm|${L ? L.index : ''}`, () => { const q = sec.slice(N, 96); return q ? { N, pts: q.ang.map((a, i) => ({ a, Mx: q.Mx[i] / kNm, My: q.My[i] / kNm })) } : { N, pts: [] }; });
+  return memo(R, `mm|${L ? L.index : ''}`, () => { const q = sec.slice(N, 96); return q ? { N, pts: q.ang.map((a, i) => ({ a, Mx: q.Mx[i] / UNIT.M, My: q.My[i] / UNIT.M })) } : { N, pts: [] }; });
 }
 
 export function chartMM(o) {
   const { R, L, C } = o, { N, pts } = sliceMM(R, L);
   const same = uls(R).filter((l) => { const a = l.flex.act; return a && Number.isFinite(a.Mx) && Number.isFinite(a.My) && Math.abs(a.N - N) <= Math.max(1e3, 0.01 * Math.abs(N)); });
-  const dem = same.map((l) => ({ l, Mx: l.flex.act.Mx / kNm, My: l.flex.act.My / kNm }));
+  const dem = same.map((l) => ({ l, Mx: l.flex.act.Mx / UNIT.M, My: l.flex.act.My / UNIT.M }));
   const xs = [0, ...pts.map((p) => p.My), ...dem.map((p) => p.My)], ys = [0, ...pts.map((p) => p.Mx), ...dem.map((p) => p.Mx)];
   let [x0, x1] = pad(Math.min(...xs), Math.max(...xs)), [y0, y1] = pad(Math.min(...ys), Math.max(...ys));
   // stessa scala sui due assi: gli angoli si leggono come sono
   const m = { l: 64, r: 22, t: 30, b: 40 }, kx = (x1 - x0) / (o.w - m.l - m.r), ky = (y1 - y0) / (o.h - m.t - m.b), kk = Math.max(kx, ky);
   const gx = (kk * (o.w - m.l - m.r) - (x1 - x0)) / 2, gy = (kk * (o.h - m.t - m.b) - (y1 - y0)) / 2;
-  const f = frame({ ...o, x: [x0 - gx, x1 + gx], y: [y0 - gy, y1 + gy], xlabel: 'M_{y} [kNm]', ylabel: `M_{x} [kNm]  a  N = ${sig(N / kN, 4)} kN` }), { X, Y } = f, kids = [...f.nodes];
+  const f = frame({ ...o, x: [x0 - gx, x1 + gx], y: [y0 - gy, y1 + gy], xlabel: `M_{y} [${UNIT.m}]`, ylabel: `M_{x} [${UNIT.m}]  a  N = ${sig(N / UNIT.F, 4)} ${UNIT.f}` }), { X, Y } = f, kids = [...f.nodes];
   if (pts.length) kids.push(h('path', { d: curve(pts.map((p) => [p.My, p.Mx]), X, Y, true), fill: C.ink, 'fill-opacity': 0.05, stroke: C.ink, 'stroke-width': 2, 'stroke-linejoin': 'round' }));
   const sel = dem.find((p) => p.l === L);
   if (sel && L.flex.MR) {
     const q = L.flex;
-    kids.push(h('line', { x1: P2(X(0)), y1: P2(Y(0)), x2: P2(X(q.MRy / kNm)), y2: P2(Y(q.MRx / kNm)), stroke: C.ink2, 'stroke-width': 1.3, 'stroke-dasharray': '6 4' }), h('circle', { cx: P2(X(q.MRy / kNm)), cy: P2(Y(q.MRx / kNm)), r: 4, fill: C.ink, stroke: C.bg, 'stroke-width': 2 }));
+    kids.push(h('line', { x1: P2(X(0)), y1: P2(Y(0)), x2: P2(X(q.MRy / UNIT.M)), y2: P2(Y(q.MRx / UNIT.M)), stroke: C.ink2, 'stroke-width': 1.3, 'stroke-dasharray': '6 4' }), h('circle', { cx: P2(X(q.MRy / UNIT.M)), cy: P2(Y(q.MRx / UNIT.M)), r: 4, fill: C.ink, stroke: C.bg, 'stroke-width': 2 }));
   }
   for (const p of dem) if (p !== sel) kids.push(mark(X(p.My), Y(p.Mx), p.l.flex.ok, C));
   if (sel) {
@@ -175,25 +176,25 @@ const NO_MK = { N: 'Diagramma non disponibile: lo sforzo normale supera la resis
 export function chartMK(o) {
   const { C, data: d } = o;
   if (!d || d.reason) return { node: svg(o, text(o.w / 2, o.h / 2, NO_MK[(d && d.reason) || 'N'], { fill: C.ink2, size: 13, font: TXT }), {}) };
-  const K = 1e6, conf = d.cap && d.cap.confined, col = !!d.best, kMax = Math.max(d.ku, conf ? conf.ku : 0) * K, Mmax = Math.max(...d.pts.map((p) => p.M), conf ? conf.Mmax : 0, d.M) / kNm;
-  const f = frame({ ...o, x: [0, kMax * 1.06], y: [Math.min(0, (d.pts[0].M / kNm) * 1.1), Mmax * 1.12], xlabel: 'Curvatura φ [10^{−3} 1/m]', ylabel: `${d.axis === 'd' ? 'M' : `M_{${d.axis}}`} [kNm]  a  N = ${sig(d.N / kN, 4)} kN` }), { X, Y } = f, kids = [...f.nodes];
-  const at = (k, M) => [P2(X(k * K)), P2(Y(M / kNm))];
-  if (conf) kids.push(h('path', { d: curve(conf.pts.map((p) => [p.k * K, p.M / kNm]), X, Y), fill: 'none', stroke: C.ink2, 'stroke-width': 1.8, 'stroke-dasharray': '7 4', 'stroke-linejoin': 'round' }));
-  kids.push(h('path', { d: curve(d.pts.map((p) => [p.k * K, p.M / kNm]), X, Y), fill: 'none', stroke: C.ink, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }));
+  const K = 1e6, conf = d.cap && d.cap.confined, col = !!d.best, kMax = Math.max(d.ku, conf ? conf.ku : 0) * K, Mmax = Math.max(...d.pts.map((p) => p.M), conf ? conf.Mmax : 0, d.M) / UNIT.M;
+  const f = frame({ ...o, x: [0, kMax * 1.06], y: [Math.min(0, (d.pts[0].M / UNIT.M) * 1.1), Mmax * 1.12], xlabel: 'Curvatura φ [10^{−3} 1/m]', ylabel: `${d.axis === 'd' ? 'M' : `M_{${d.axis}}`} [${UNIT.m}]  a  N = ${sig(d.N / UNIT.F, 4)} ${UNIT.f}` }), { X, Y } = f, kids = [...f.nodes];
+  const at = (k, M) => [P2(X(k * K)), P2(Y(M / UNIT.M))];
+  if (conf) kids.push(h('path', { d: curve(conf.pts.map((p) => [p.k * K, p.M / UNIT.M]), X, Y), fill: 'none', stroke: C.ink2, 'stroke-width': 1.8, 'stroke-dasharray': '7 4', 'stroke-linejoin': 'round' }));
+  kids.push(h('path', { d: curve(d.pts.map((p) => [p.k * K, p.M / UNIT.M]), X, Y), fill: 'none', stroke: C.ink, 'stroke-width': 2.2, 'stroke-linejoin': 'round' }));
   if (d.duct) {
     const [xa, ya] = at(d.duct.kyd || 0, d.MRd), [xu] = at(d.ku, d.MRd), [x1, y1] = at(d.duct.k1, d.duct.M1), q = !!d.duct.mu;
     kids.push(!q ? null : h('path', { d: `M${P2(X(0))} ${P2(Y(0))}L${xa} ${ya}L${xu} ${ya}`, fill: 'none', stroke: C.ink3, 'stroke-width': 1.3 }), h('circle', { cx: x1, cy: y1, r: 4, fill: C.ink, stroke: C.bg, 'stroke-width': 2 }));
     kids.push(text(+x1 + 8, +y1 + 14, "φ'_{yd}", { fill: C.ink2, size: 12, anchor: 'start', halo: C.bg }), !q ? null : text(Math.max(+xa, X(0) + 12), +ya - 8, 'φ_{yd}', { fill: C.ink2, size: 12, halo: C.bg }));
   }
   const end = (k, M, t, dy) => { const [x, y] = at(k, M), left = +x > o.w - 200; kids.push(h('circle', { cx: x, cy: y, r: 4.5, fill: C.ink, stroke: C.bg, 'stroke-width': 2 }), text(+x + (left ? -8 : 8), +y + dy, t, { fill: C.ink, size: 12.5, anchor: left ? 'end' : 'start', weight: 600, halo: C.bg })); };
-  const last = d.pts[d.pts.length - 1], up = (x) => (col ? Y((d.best.M1 + (d.N * (f.inv(x, 0)[0] / K) * d.L0 * d.L0) / 10) / kNm) : 1e9), pe = at(d.ku, last.M);
+  const last = d.pts[d.pts.length - 1], up = (x) => (col ? Y((d.best.M1 + (d.N * (f.inv(x, 0)[0] / K) * d.L0 * d.L0) / 10) / UNIT.M) : 1e9), pe = at(d.ku, last.M);
   end(d.ku, last.M, `${conf ? 'non confinata, ' : ''}φ_{u} = ${fmt(d.ku * K, 1)}${d.duct && d.duct.mu ? `, μ_{φ} = ${fmt(d.duct.mu, 1)}` : ''}`, Math.min(-10, up(Math.min(+pe[0] + 150, o.w - f.m.r)) - pe[1] - 6));
   if (conf && d.cap.mu > d.duct.mu) end(conf.ku, conf.pts[conf.pts.length - 1].M, `nucleo confinato, μ_{φ} = ${fmt(d.cap.mu, 1)}`, 20);
   if (col) {
     const [x0, y0] = at(0, d.best.M1), e = kMax * 1.06 / K, [x2, y2] = at(e, d.best.M1 + (d.N * e * d.L0 * d.L0) / 10), [xb, yb] = at(d.best.k, d.best.M);
-    kids.push(h('line', { x1: x0, y1: y0, x2, y2, stroke: C.ink2, 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }), h('circle', { cx: xb, cy: yb, r: 5, fill: C.acc, stroke: C.ink, 'stroke-width': 1.5 }), text(o.w - f.m.r - 4, up(o.w - f.m.r - 100) + 17, `M_{1,Rd} = ${sig(d.best.M1 / kNm)} kNm`, { fill: C.ink, size: 12.5, anchor: 'end', weight: 600, halo: C.bg }));
+    kids.push(h('line', { x1: x0, y1: y0, x2, y2, stroke: C.ink2, 'stroke-width': 1.4, 'stroke-dasharray': '3 3' }), h('circle', { cx: xb, cy: yb, r: 5, fill: C.acc, stroke: C.ink, 'stroke-width': 1.5 }), text(o.w - f.m.r - 4, up(o.w - f.m.r - 100) + 17, `M_{1,Rd} = ${sig(d.best.M1 / UNIT.M)} ${UNIT.m}`, { fill: C.ink, size: 12.5, anchor: 'end', weight: 600, halo: C.bg }));
   }
-  if (d.M > 0) kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: P2(Y(d.M / kNm)), y2: P2(Y(d.M / kNm)), stroke: C.ink3, 'stroke-width': 1, 'stroke-dasharray': '2 3' }), text(o.w - f.m.r - 4, Y(d.M / kNm) - 5, `M_{Ed} = ${sig(d.M / kNm)}`, { fill: C.ink2, size: 12, anchor: 'end', halo: C.bg }));
+  if (d.M > 0) kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: P2(Y(d.M / UNIT.M)), y2: P2(Y(d.M / UNIT.M)), stroke: C.ink3, 'stroke-width': 1, 'stroke-dasharray': '2 3' }), text(o.w - f.m.r - 4, Y(d.M / UNIT.M) - 5, `M_{Ed} = ${sig(d.M / UNIT.M)}`, { fill: C.ink2, size: 12, anchor: 'end', halo: C.bg }));
   let near = null;
   if (o.hover) {
     const k = f.inv(...o.hover)[0] / K, src = conf && k > d.ku ? conf.pts : d.pts;
@@ -223,18 +224,18 @@ export function chartCurv(o) {
   const { C, data: d } = o;
   if (!d || !d.pts) return { node: svg(o, text(o.w / 2, o.h / 2, d ? d.reason : 'Diagramma non disponibile per questa combinazione.', { fill: C.ink2, size: 13, font: TXT }), {}) };
   const K = 1e6, last = d.pts[d.pts.length - 1], all = d.pts.flatMap((p) => [p.k1, p.k, ...(p.k2 == null ? [] : [p.k2])]), lo = Math.min(0, ...all) * K, hi = Math.max(...all, d.at.k, d.at.k2 ?? 0) * K;
-  const f = frame({ ...o, margin: { r: 34 }, x: [lo * 1.05, lo + (hi - lo) * 1.08], y: [0, last.M / kNm], xlabel: 'Curvatura χ [10^{−3} 1/m]', ylabel: `M [kNm]${Math.abs(d.N) > 1 ? `  a  N = ${sig(d.N / kN, 4)} kN` : ''}` }), { X, Y } = f, kids = [...f.nodes];
-  const at = (k, M) => [P2(X(k * K)), P2(Y(M / kNm))], put = (key, extra) => kids.push(h('path', { d: curve(d.pts.filter((p) => p[key] != null).map((p) => [p[key] * K, p.M / kNm]), X, Y), fill: 'none', 'stroke-linejoin': 'round', ...extra }));
+  const f = frame({ ...o, margin: { r: 34 }, x: [lo * 1.05, lo + (hi - lo) * 1.08], y: [0, last.M / UNIT.M], xlabel: 'Curvatura χ [10^{−3} 1/m]', ylabel: `M [${UNIT.m}]${Math.abs(d.N) > 1 ? `  a  N = ${sig(d.N / UNIT.F, 4)} ${UNIT.f}` : ''}` }), { X, Y } = f, kids = [...f.nodes];
+  const at = (k, M) => [P2(X(k * K)), P2(Y(M / UNIT.M))], put = (key, extra) => kids.push(h('path', { d: curve(d.pts.filter((p) => p[key] != null).map((p) => [p[key] * K, p.M / UNIT.M]), X, Y), fill: 'none', 'stroke-linejoin': 'round', ...extra }));
   put('k1', { stroke: C.ink2, 'stroke-width': 1.6, 'stroke-dasharray': '8 4' }); put('k2', { stroke: C.ink2, 'stroke-width': 1.6, 'stroke-dasharray': '8 4' });
   put('k', { stroke: C.ink, 'stroke-width': 2.4 });
   // i due stati si riconoscono dal numero in cima alla retta
   const num = (k, t) => { if (k == null) return; const [x, y] = at(k, last.M); kids.push(text(+x - 9, +y + 15, t, { fill: C.ink2, size: 12.5, weight: 600, anchor: 'end', halo: C.bg })); };
   num(last.k1, '1'); if (last.k2 == null || (last.k2 - last.k1) * K > (hi - lo) * 0.03) num(last.k2, '2');
   const xr = o.w - f.m.r - 4;
-  if (Number.isFinite(d.Mf) && d.Mf > 0 && d.Mf < last.M) { const y = Y(d.Mf / kNm); kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: P2(y), y2: P2(y), stroke: C.ink3, 'stroke-width': 1, 'stroke-dasharray': '2 3' }), text(xr, Math.abs(d.M - d.Mf) / kNm * ((o.h - f.m.t - f.m.b) / (last.M / kNm)) < 18 && d.M > d.Mf ? y + 14 : y - 5, `M_{f} = ${sig(d.Mf / kNm)}`, { fill: C.ink2, size: 12, anchor: 'end', halo: C.bg })); }
+  if (Number.isFinite(d.Mf) && d.Mf > 0 && d.Mf < last.M) { const y = Y(d.Mf / UNIT.M); kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: P2(y), y2: P2(y), stroke: C.ink3, 'stroke-width': 1, 'stroke-dasharray': '2 3' }), text(xr, Math.abs(d.M - d.Mf) / UNIT.M * ((o.h - f.m.t - f.m.b) / (last.M / UNIT.M)) < 18 && d.M > d.Mf ? y + 14 : y - 5, `M_{f} = ${sig(d.Mf / UNIT.M)}`, { fill: C.ink2, size: 12, anchor: 'end', halo: C.bg })); }
   // combinazione scelta: i tre valori sulla stessa orizzontale, con la proiezione sull'asse delle curvature
-  const yM = Y(d.M / kNm), yb = Y(0), low = Number.isFinite(d.Mf) && d.Mf > d.M && ((d.Mf - d.M) / last.M) * (yb - f.m.t) < 18;
-  kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: P2(yM), y2: P2(yM), stroke: C.ink3, 'stroke-width': 1 }), text(xr, low ? yM + 14 : yM - 5, `M = ${sig(d.M / kNm)}`, { fill: C.ink, size: 12, weight: 600, anchor: 'end', halo: C.bg }));
+  const yM = Y(d.M / UNIT.M), yb = Y(0), low = Number.isFinite(d.Mf) && d.Mf > d.M && ((d.Mf - d.M) / last.M) * (yb - f.m.t) < 18;
+  kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: P2(yM), y2: P2(yM), stroke: C.ink3, 'stroke-width': 1 }), text(xr, low ? yM + 14 : yM - 5, `M = ${sig(d.M / UNIT.M)}`, { fill: C.ink, size: 12, weight: 600, anchor: 'end', halo: C.bg }));
   const marks = [[d.at.k1, 'χ_{1}', 0], [d.at.k2, 'χ_{2}', 0], [d.at.k, 'χ_{m}', 1]].filter(([k]) => k != null), xs = [];
   for (const [k, t, main] of [...marks].sort((a, b) => b[2] - a[2])) {
     const x = X(k * K), alone = xs.every((v) => Math.abs(v - x) > 22); xs.push(x);
@@ -245,8 +246,8 @@ export function chartCurv(o) {
   }
   let near = null;
   if (o.hover) {
-    const M = Math.max(0, Math.min(last.M, f.inv(...o.hover)[1] * kNm)); near = d.pts.reduce((b, p) => (!b || Math.abs(p.M - M) <= Math.abs(b.M - M) ? p : b), null);
-    const y = P2(Y(near.M / kNm)); kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: y, y2: y, stroke: C.ink3, 'stroke-width': 1 }), ...[near.k1, near.k2, near.k].filter((k) => k != null).map((k) => h('circle', { cx: P2(X(k * K)), cy: y, r: 3.5, fill: C.ink, stroke: C.bg, 'stroke-width': 1.5 })));
+    const M = Math.max(0, Math.min(last.M, f.inv(...o.hover)[1] * UNIT.M)); near = d.pts.reduce((b, p) => (!b || Math.abs(p.M - M) <= Math.abs(b.M - M) ? p : b), null);
+    const y = P2(Y(near.M / UNIT.M)); kids.push(h('line', { x1: P2(X(0)), x2: o.w - f.m.r, y1: y, y2: y, stroke: C.ink3, 'stroke-width': 1 }), ...[near.k1, near.k2, near.k].filter((k) => k != null).map((k) => h('circle', { cx: P2(X(k * K)), cy: y, r: 3.5, fill: C.ink, stroke: C.bg, 'stroke-width': 1.5 })));
   }
   return { node: svg(o, kids, { ...o.svg, 'aria-label': 'Diagramma momento-curvatura in esercizio' }), f, near };
 }
@@ -288,7 +289,7 @@ export function draw3D(cv, o) {
   lab(seg([-ax * 0.9, 0, 0], [ax, 0, 0], C.axis, 1.2), 'My'); lab(seg([0, -ax * 0.9, 0], [0, ax, 0], C.axis, 1.2), 'Mx'); lab(seg([0, 0, q.Nmin - 0.1 * Nr], [0, 0, q.Nmax + 0.16 * Nr], C.axis, 1.2), 'N');
   // sezione del dominio allo sforzo normale scelto
   const a0 = L && L.flex && L.flex.act;
-  if (a0) { const m = sliceMM(R, L); if (m.pts.length) { g.beginPath(); m.pts.forEach((p, i) => { const r = pr([p.My * kNm, p.Mx * kNm, m.N]); if (i) g.lineTo(r[0], r[1]); else g.moveTo(r[0], r[1]); }); g.closePath(); g.globalAlpha = 0.35; g.fillStyle = C.acc; g.fill(); g.globalAlpha = 1; g.strokeStyle = C.ink; g.lineWidth = 1.8; g.stroke(); } }
+  if (a0) { const m = sliceMM(R, L); if (m.pts.length) { g.beginPath(); m.pts.forEach((p, i) => { const r = pr([p.My * UNIT.M, p.Mx * UNIT.M, m.N]); if (i) g.lineTo(r[0], r[1]); else g.moveTo(r[0], r[1]); }); g.closePath(); g.globalAlpha = 0.35; g.fillStyle = C.acc; g.fill(); g.globalAlpha = 1; g.strokeStyle = C.ink; g.lineWidth = 1.8; g.stroke(); } }
   faces.slice(half).forEach(face);
   const out = [];
   for (const l of uls(R)) {

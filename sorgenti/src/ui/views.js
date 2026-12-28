@@ -15,6 +15,7 @@ import { BAR_DIAMETERS } from '../engine/materials.js';
 import { neutralAngle, noStateText } from '../app/explain.js';
 import { LOCK, SOON, isShut, partOf } from '../app/scope.js';
 import { fmt, sig } from '../app/format.js';
+import { UNIT, decF, tF, tS } from '../app/units.js';
 
 export const V = { w: 800, h: 420, hover: null, table: false, edit: false, tool: 'move', phi: 16, scene: null, drag: null, yaw: -0.6, pitch: 0.42, zoom: 1, vertex: null };
 const kN = 1e3, kNm = 1e6;
@@ -70,7 +71,7 @@ const cmv = (v) => fmt(v / unitOf().k, unitOf().k === 10 ? 1 : 0) + ' ' + lenUni
 
 function barTip(e, i, b, R, st) {
   const v = st && st.bar ? st.bar[i] : null, rows = [[`φ${fmt(b.d, b.d % 1 ? 1 : 0)}`, `${fmt(b.A / 100, 2)} cm^{2}`, 'h'], ['x, y', `${cmv(b.x)}; ${cmv(b.y)}`]];
-  if (v != null) { if (st.strain) rows.push(['ε_{s}', `${fmt(-st.strain[i] * 1e3, 2)}‰`]); rows.push(['σ_{s}', `${sig(Math.abs(v))} MPa ${v >= 0 ? 'compr.' : 'traz.'}`, v >= 0 ? 'c' : 't'], ['Forza', `${sig(Math.abs(v) * b.A / kN)} kN`]); }
+  if (v != null) { if (st.strain) rows.push(['ε_{s}', `${fmt(-st.strain[i] * 1e3, 2)}‰`]); rows.push(['σ_{s}', `${tS(Math.abs(v))} ${v >= 0 ? 'compr.' : 'traz.'}`, v >= 0 ? 'c' : 't'], ['Forza', `${sig(Math.abs(v) * b.A / UNIT.F)} ${UNIT.f}`]); }
   tip(e, rows, lines);
 }
 
@@ -127,7 +128,7 @@ function SectionView(s, R, C) {
   const q = sceneNode(s, R, L, {
     w: V.w, h: V.h, C, show: v, edit: V.edit, picked: V.edit ? S.pickBar : null, id: 'main', svg: V.edit ? { ...stage, class: 'editing ' + V.tool, hook: (el) => { V.svg = el; } } : { hook: (el) => { V.svg = el; } },
     onBar: (i, b) => ({ onpointerdown: (e) => startBar(e, i), onpointermove: (e) => { if (!V.drag) barTip(e, i, b, R, st0); }, onpointerleave: () => { if (!V.drag) tip(null, null); } }),
-    onTendon: (i, t) => ({ onpointermove: (e) => tip(e, [['Cavo', `${fmt(t.A, 0)} mm^{2}`, 'h'], ['x, y', `${cmv(t.x)}; ${cmv(t.y)}`], ...(st0 && st0.tendon ? [['σ_{p}', `${sig(st0.tendon[i])} MPa`]] : [])], lines), onpointerleave: () => tip(null, null) }),
+    onTendon: (i, t) => ({ onpointermove: (e) => tip(e, [['Cavo', `${fmt(t.A, 0)} mm^{2}`, 'h'], ['x, y', `${cmv(t.x)}; ${cmv(t.y)}`], ...(st0 && st0.tendon ? [['σ_{p}', tS(st0.tendon[i])]] : [])], lines), onpointerleave: () => tip(null, null) }),
     onVertex: V.edit && V.tool === 'move' ? (c, j) => ({ onpointerdown: (e) => startVertex(e, c, j) }) : null,
   });
   V.scene = q.scene;
@@ -170,20 +171,20 @@ function NMView(s, R, C) {
   const o = { w: V.w, h: V.h - 26, C, R, L, axis, hover: V.hover, svg: hoverSvg({ onclick: pickLoad(() => q.pts) }) };
   q = chartNM(o);
   if (V.table) {
-    const { Nmin, Nmax } = R.sec.axialLimits(), n = 21, rows = [], Ns = Array.from({ length: n }, (_, i) => (Nmin + ((Nmax - Nmin) * i) / (n - 1)) / kN);
+    const { Nmin, Nmax } = R.sec.axialLimits(), n = 21, rows = [], Ns = Array.from({ length: n }, (_, i) => (Nmin + ((Nmax - Nmin) * i) / (n - 1)) / UNIT.F);
     if (Nmin < 0 && Nmax > 0) Ns.push(0);
-    for (const N of Ns.sort((a, b) => a - b)) { const m = momentsAt(q.main, Math.min(Nmax / kN * (Nmax > 0 ? 0.99999 : 1.00001), Math.max(Nmin / kN * (Nmin < 0 ? 0.99999 : 1.00001), N))); rows.push([fmt(N, 1), m ? fmt(m.hi, 2) : '–', m ? fmt(m.lo, 2) : '–']); if (retta && N === 0) { const v = rows.pop(); if (q.cut) { v[1] = fmt(q.cut.hi, 2); v[2] = fmt(q.cut.lo, 2); } rows.push({ v, cls: 'zero-n' }); } }
-    V.tsv = [['N [kN]', 'M+ [kNm]', 'M- [kNm]'], ...rows.map((r) => r.v || r)];
-    return tableView(['N [kN]', 'M_{Rd}^{+} [kNm]', 'M_{Rd}^{−} [kNm]'], rows, (retta ? 'Flessione retta: conta la riga evidenziata, N = 0. ' : '') + 'N positivo di compressione. Per avere la tabella su Excel usa «Copia».');
+    for (const N of Ns.sort((a, b) => a - b)) { const m = momentsAt(q.main, Math.min(Nmax / UNIT.F * (Nmax > 0 ? 0.99999 : 1.00001), Math.max(Nmin / UNIT.F * (Nmin < 0 ? 0.99999 : 1.00001), N))); rows.push([fmt(N, decF(1)), m ? fmt(m.hi, decF(2)) : '–', m ? fmt(m.lo, decF(2)) : '–']); if (retta && N === 0) { const v = rows.pop(); if (q.cut) { v[1] = fmt(q.cut.hi, decF(2)); v[2] = fmt(q.cut.lo, decF(2)); } rows.push({ v, cls: 'zero-n' }); } }
+    V.tsv = [[`N [${UNIT.f}]`, `M+ [${UNIT.m}]`, `M- [${UNIT.m}]`], ...rows.map((r) => r.v || r)];
+    return tableView([`N [${UNIT.f}]`, `M_{Rd}^{+} [${UNIT.m}]`, `M_{Rd}^{−} [${UNIT.m}]`], rows, (retta ? 'Flessione retta: conta la riga evidenziata, N = 0. ' : '') + 'N positivo di compressione. Per avere la tabella su Excel usa «Copia».');
   }
   if (V.hover) {
     const near = nearest(q.pts, V.hover[0], V.hover[1]), e = { clientX: V.hover[2], clientY: V.hover[3] };
-    if (near) loadTip(e, near.l); else { const N = q.f.inv(V.hover[0], 0)[0], m = momentsAt(q.main, N); tip(e, m ? [['N', `${sig(N, 4)} kN`, 'h'], ['M_{Rd}^{+}', `${sig(m.hi)} kNm`], ['M_{Rd}^{−}', `${sig(m.lo)} kNm`]] : null, lines); }
+    if (near) loadTip(e, near.l); else { const N = q.f.inv(V.hover[0], 0)[0], m = momentsAt(q.main, N); tip(e, m ? [['N', `${sig(N, 4)} ${UNIT.f}`, 'h'], ['M_{Rd}^{+}', `${sig(m.hi)} ${UNIT.m}`], ['M_{Rd}^{−}', `${sig(m.lo)} ${UNIT.m}`]] : null, lines); }
   }
   return [q.node, legend([['line', 'Dominio di resistenza'], q.cut && ['cut', retta ? 'Flessione retta: conta solo N = 0' : 'Momenti resistenti a N della combinazione'], q.extra && ['dash', q.extra.label], q.pts.length && ['ok', 'Verificata'], q.pts.some((p) => !p.l.flex.ok) && ['bad', 'Non verificata'], q.pts.some((p) => p.l.flex.act && axis !== 'd' && Math.abs(axis === 'x' ? p.l.flex.act.My : p.l.flex.act.Mx) > 0.02 * Math.hypot(p.l.flex.act.Mx, p.l.flex.act.My)) && ['hol', 'Flessione deviata: punto proiettato']])];
 }
 function loadTip(e, l) {
-  const a = l.flex.act || {}; tip(e, [[loadName(l.load, l.index), l.flex.ok ? 'verificata' : 'non verificata', 'h'], ['N', `${sig((a.N ?? l.load.N * kN) / kN, 4)} kN`], ['M_{x}', `${sig((a.Mx ?? 0) / kNm)} kNm`], ['M_{y}', `${sig((a.My ?? 0) / kNm)} kNm`], ['Coefficiente', fmt(l.flex.ratio, 3)]], lines);
+  const a = l.flex.act || {}; tip(e, [[loadName(l.load, l.index), l.flex.ok ? 'verificata' : 'non verificata', 'h'], ['N', `${sig((a.N ?? l.load.N * kN) / UNIT.F, 4)} ${UNIT.f}`], ['M_{x}', `${sig((a.Mx ?? 0) / UNIT.M)} ${UNIT.m}`], ['M_{y}', `${sig((a.My ?? 0) / UNIT.M)} ${UNIT.m}`], ['Coefficiente', fmt(l.flex.ratio, 3)]], lines);
 }
 
 function MMView(s, R, C) {
@@ -191,23 +192,23 @@ function MMView(s, R, C) {
   const o = { w: V.w, h: V.h - 26, C, R, L: L && L.flex ? L : ultimateOf(R, L), hover: V.hover, svg: hoverSvg({ onclick: pickLoad(() => q.pts) }) };
   q = chartMM(o);
   if (V.table) {
-    const m = R.memo.get(`mm|${L ? L.index : ''}`), rows = m.pts.filter((_, i) => i % 4 === 0).map((p) => [fmt(p.Mx, 2), fmt(p.My, 2), fmt(neutralAngle({ nx: Math.cos(p.a), ny: Math.sin(p.a) }), 1)]);
-    V.tsv = [['Mx [kNm]', 'My [kNm]', 'Asse neutro [°]'], ...rows];
-    return tableView(['M_{Rd,x} [kNm]', 'M_{Rd,y} [kNm]', 'Asse neutro [°]'], rows, `Dominio a N = ${sig(m.N / kN, 4)} kN. L'ultima colonna è l'inclinazione dell'asse neutro sull'orizzontale.`);
+    const m = R.memo.get(`mm|${L ? L.index : ''}`), rows = m.pts.filter((_, i) => i % 4 === 0).map((p) => [fmt(p.Mx, decF(2)), fmt(p.My, decF(2)), fmt(neutralAngle({ nx: Math.cos(p.a), ny: Math.sin(p.a) }), 1)]);
+    V.tsv = [[`Mx [${UNIT.m}]`, `My [${UNIT.m}]`, 'Asse neutro [°]'], ...rows];
+    return tableView([`M_{Rd,x} [${UNIT.m}]`, `M_{Rd,y} [${UNIT.m}]`, 'Asse neutro [°]'], rows, `Dominio a N = ${sig(m.N / UNIT.F, 4)} ${UNIT.f}. L'ultima colonna è l'inclinazione dell'asse neutro sull'orizzontale.`);
   }
-  if (V.hover) { const near = nearest(q.pts, V.hover[0], V.hover[1]), e = { clientX: V.hover[2], clientY: V.hover[3] }; if (near) loadTip(e, near.l); else if (q.near) tip(e, [['Sul dominio', null, 'h'], ['M_{x}', `${sig(q.near.Mx)} kNm`], ['M_{y}', `${sig(q.near.My)} kNm`]], lines); }
+  if (V.hover) { const near = nearest(q.pts, V.hover[0], V.hover[1]), e = { clientX: V.hover[2], clientY: V.hover[3] }; if (near) loadTip(e, near.l); else if (q.near) tip(e, [['Sul dominio', null, 'h'], ['M_{x}', `${sig(q.near.Mx)} ${UNIT.m}`], ['M_{y}', `${sig(q.near.My)} ${UNIT.m}`]], lines); }
   return [q.node, legend([['line', 'Dominio allo sforzo normale della combinazione'], q.pts.length && ['ok', 'Verificata'], q.pts.some((p) => !p.l.flex.ok) && ['bad', 'Non verificata']])];
 }
 
 function MKView(s, R, C) {
   const L = selected(), data = dataMK(R.section, R, axisOf(s, 'axisK'), L ? L.index : 0), ok = data && !data.reason, mil = (v) => (Number.isFinite(v) ? fmt(v * 1e3, 2) : '–');
   if (V.table && ok) {
-    const rows = data.pts.map((p) => [fmt(p.k * 1e6, 3), fmt(p.M / kNm, 2), mil(p.eTop), mil(p.es), ...(data.best ? [fmt(p.e2 / 10, 2), fmt(p.M1 / kNm, 2)] : [])]);
-    const head = ['φ [10^{−3} 1/m]', 'M [kNm]', 'ε_{c} [‰]', 'ε_{s} [‰]', ...(data.best ? ['e_{2} [cm]', 'M_{1} [kNm]'] : [])]; V.tsv = [head.map((t) => t.replace(/[_^{}]/g, '')), ...rows];
-    return tableView(head, rows, data.best ? 'M_{1} è il massimo momento del primo ordine sopportabile con quella curvatura.' : `N = ${sig(data.N / kN, 4)} kN. ε_{c} positiva di accorciamento, ε_{s} positiva di allungamento. Per avere la tabella su Excel usa «Copia».`);
+    const rows = data.pts.map((p) => [fmt(p.k * 1e6, 3), fmt(p.M / UNIT.M, decF(2)), mil(p.eTop), mil(p.es), ...(data.best ? [fmt(p.e2 / 10, 2), fmt(p.M1 / UNIT.M, decF(2))] : [])]);
+    const head = ['φ [10^{−3} 1/m]', `M [${UNIT.m}]`, 'ε_{c} [‰]', 'ε_{s} [‰]', ...(data.best ? ['e_{2} [cm]', `M_{1} [${UNIT.m}]`] : [])]; V.tsv = [head.map((t) => t.replace(/[_^{}]/g, '')), ...rows];
+    return tableView(head, rows, data.best ? 'M_{1} è il massimo momento del primo ordine sopportabile con quella curvatura.' : `N = ${sig(data.N / UNIT.F, 4)} ${UNIT.f}. ε_{c} positiva di accorciamento, ε_{s} positiva di allungamento. Per avere la tabella su Excel usa «Copia».`);
   }
   const q = chartMK({ w: V.w, h: V.h - 26, C, data, hover: V.hover, svg: hoverSvg() });
-  if (V.hover && q.near) tip({ clientX: V.hover[2], clientY: V.hover[3] }, [['Curvatura', `${fmt(q.near.k * 1e6, 2)}·10^{−3} 1/m`], ['M', `${sig(q.near.M / kNm)} kNm`], ['ε_{c}', `${mil(q.near.eTop)}‰`], Number.isFinite(q.near.es) ? ['ε_{s}', `${mil(q.near.es)}‰`] : null].filter(Boolean), lines);
+  if (V.hover && q.near) tip({ clientX: V.hover[2], clientY: V.hover[3] }, [['Curvatura', `${fmt(q.near.k * 1e6, 2)}·10^{−3} 1/m`], ['M', `${sig(q.near.M / UNIT.M)} ${UNIT.m}`], ['ε_{c}', `${mil(q.near.eTop)}‰`], Number.isFinite(q.near.es) ? ['ε_{s}', `${mil(q.near.es)}‰`] : null].filter(Boolean), lines);
   return [q.node, legend(ok ? [['line', 'Momento–curvatura a N costante, fino a rottura'], data.duct && data.duct.mu && ['thin', 'Bilineare convenzionale, per la duttilità'], data.cap && data.cap.confined && ['dash', 'Nucleo confinato, copriferro espulso'], data.best && ['dot', 'N·e₂: momento del secondo ordine']] : [])];
 }
 
@@ -215,12 +216,12 @@ function MKView(s, R, C) {
 function CurvView(s, R, C) {
   const L = selected(), time = S.prefs.time === 'breve' ? 'breve' : 'lungo', data = L ? dataCurv(R.section, R, L, time) : null;
   if (V.table && data && data.pts) {
-    const rows = data.pts.map((p) => [fmt(p.M / kNm, 2), fmt(p.k1 * 1e6, 3), p.k2 == null ? '–' : fmt(p.k2 * 1e6, 3), fmt(p.zeta, 3), fmt(p.k * 1e6, 3)]), head = ['M [kNm]', 'χ_{1} [10^{−3} 1/m]', 'χ_{2} [10^{−3} 1/m]', 'ζ', 'χ_{m} [10^{−3} 1/m]'];
+    const rows = data.pts.map((p) => [fmt(p.M / UNIT.M, decF(2)), fmt(p.k1 * 1e6, 3), p.k2 == null ? '–' : fmt(p.k2 * 1e6, 3), fmt(p.zeta, 3), fmt(p.k * 1e6, 3)]), head = [`M [${UNIT.m}]`, 'χ_{1} [10^{−3} 1/m]', 'χ_{2} [10^{−3} 1/m]', 'ζ', 'χ_{m} [10^{−3} 1/m]'];
     V.tsv = [head.map((t) => t.replace(/[_^{}]/g, '')), ...rows];
-    return tableView(head, rows, `Combinazione «${loadName(L.load, L.index)}», N = ${sig(L.load.N, 4)} kN, a ${time} termine.`);
+    return tableView(head, rows, `Combinazione «${loadName(L.load, L.index)}», N = ${tF(L.load.N, 4)}, a ${time} termine.`);
   }
   const q = chartCurv({ w: V.w, h: V.h - 26, C, data, hover: V.hover, svg: hoverSvg() });
-  if (V.hover && q.near) { const p = q.near; tip({ clientX: V.hover[2], clientY: V.hover[3] }, [['M', `${sig(p.M / kNm)} kNm`, 'h'], ['χ_{1} integra', `${fmt(p.k1 * 1e6, 2)}·10^{−3} 1/m`], p.k2 == null ? null : ['χ_{2} fessurata', `${fmt(p.k2 * 1e6, 2)}·10^{−3} 1/m`], ['χ_{m} intermedia', `${fmt(p.k * 1e6, 2)}·10^{−3} 1/m`]].filter(Boolean), lines); }
+  if (V.hover && q.near) { const p = q.near; tip({ clientX: V.hover[2], clientY: V.hover[3] }, [['M', `${sig(p.M / UNIT.M)} ${UNIT.m}`, 'h'], ['χ_{1} integra', `${fmt(p.k1 * 1e6, 2)}·10^{−3} 1/m`], p.k2 == null ? null : ['χ_{2} fessurata', `${fmt(p.k2 * 1e6, 2)}·10^{−3} 1/m`], ['χ_{m} intermedia', `${fmt(p.k * 1e6, 2)}·10^{−3} 1/m`]].filter(Boolean), lines); }
   return [q.node, legend(data && data.pts ? [['line', 'Curvatura intermedia, primo carico'], ['dash', 'Sezione integra (1) e fessurata (2)'], ['now', data.held ? 'Combinazione scelta, sezione già fessurata' : 'Combinazione scelta']] : [])];
 }
 
@@ -282,7 +283,7 @@ export function Center(children) {
     h('span', { class: 'sp' }),
     tab === 'section' && !only ? btn('Modifica', () => { V.edit = !V.edit; S.pickBar = null; V.vertex = null; redraw(); }, { icon: 'edit', quiet: true, active: V.edit, title: 'Sposta, aggiungi o elimina barre sul disegno' }) : null,
     chart && !only ? btn('', () => { V.table = !V.table; V.hover = null; tip(null, null); redraw(); }, { icon: V.table ? 'chart' : 'table', quiet: true, title: V.table ? 'Mostra il grafico' : 'Mostra la tabella dei valori' }) : null,
-    tab === 'props' || tableOn ? btn('Copia', () => act.copyText(V.tsv.map((r) => r.join('\t')).join('\n'), 'Tabella copiata: incollala in Excel.'), { icon: 'copy', quiet: true })
+    tab === 'props' || tableOn ? btn('Copia', () => act.copyText(V.tsv.map((r) => r.join('\t')).join('\n').replace(/\u202f/g, '').replace(/\u2212/g, '-'), 'Tabella copiata: incollala in Excel.'), { icon: 'copy', quiet: true })
       : tab === 'section' || chart ? btn('', (e) => menu(e.currentTarget, [{ label: 'Copia come immagine', on: () => act.exportImage(tab, 'copy') }, { label: 'Salva PNG', on: () => act.exportImage(tab, 'png') }, { label: 'Salva SVG (vettoriale)', on: () => act.exportImage(tab, 'svg') }], { right: true }), { icon: 'copy', quiet: true, title: 'Copia o salva il disegno' }) : null];
   return h('main', { class: 'center' },
     h('nav', { class: 'tabs', role: 'tablist' }, TABS[part()].map(([k, t, off]) => h('button', { type: 'button', role: 'tab', disabled: !!off, title: off ? `${t}: ${SOON}` : null, 'aria-selected': String(k === tab), class: k === tab ? 'on' : '', onclick: () => { V.hover = null; tip(null, null); setPrefs((p) => { p[tabKey()] = k; }); } }, off ? icon('lock', 12) : null, t))),

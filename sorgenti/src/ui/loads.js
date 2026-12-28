@@ -8,6 +8,7 @@ import { LOAD_TYPES, KINDS, kindOf, usedLoads, widenKind } from '../app/model.js
 import { splitTable, loadsFromTable, loadsFromCells, unknownHeader, HEADER_HELP } from '../app/loadtable.js';
 import { LOCK, PARTS, SHEAR, SOON, isShut, partOf } from '../app/scope.js';
 import { fmt } from '../app/format.js';
+import { UNIT, fF } from '../app/units.js';
 import { isBlank as isEmpty } from '../app/explain.js';
 import { tabNow, openTab } from './views.js';
 
@@ -20,7 +21,7 @@ const SLE = ['RARA', 'FREQ', 'QP'];
 /** Tipo di una combinazione nuova: come l'ultima della parte; nell'esercizio il primo che manca. */
 const nextType = (list, p) => { const own = list.filter((l) => partOf(l) === p && !isShut(l)); if (p === 'slu') return own.length ? own[own.length - 1].type : 'SLU'; return SLE.find((k) => !own.some((l) => l.type === k)) || own[own.length - 1].type; };
 const firstType = (p) => (p === 'sle' ? 'RARA' : 'SLU');
-const ACT = [['N', 'N', 'kN', 'Sforzo normale, positivo di compressione'], ['Mx', 'M_{x}', 'kNm', 'Positivo se comprime il lembo superiore'], ['My', 'M_{y}', 'kNm', 'Positivo se comprime il lembo destro'], ['Vy', 'V_{y}', 'kN', 'Taglio verticale'], ['Vx', 'V_{x}', 'kN', 'Taglio orizzontale'], ['T', 'T', 'kNm', 'Momento torcente']];
+const ACT = [['N', 'N', 'f', 'Sforzo normale, positivo di compressione'], ['Mx', 'M_{x}', 'm', 'Positivo se comprime il lembo superiore'], ['My', 'M_{y}', 'm', 'Positivo se comprime il lembo destro'], ['Vy', 'V_{y}', 'f', 'Taglio verticale'], ['Vx', 'V_{x}', 'f', 'Taglio orizzontale'], ['T', 'T', 'm', 'Momento torcente']];
 const blank = (type = 'SLU') => ({ name: '', type, N: 0, Mx: 0, My: 0, Vy: 0, Vx: 0, T: 0 });
 
 /** Numera le combinazioni senza nome. */
@@ -38,8 +39,10 @@ export function addLoad(types = null) {
 }
 /** Se le combinazioni nuove hanno componenti che il tipo non prevede, il tipo si allarga; restituisce la frase che lo dice. */
 const widen = (s, list) => (widenKind(s, list) ? `Il tipo di verifica ora è «${KINDS[s.kind].label}», perché i dati contengono ${KINDS[s.kind].use.map((c) => (c === 'M' ? 'M' + s.axis : c)).join(', ').replace(/, (?=[^,]*$)/, ' e ')}.` : '');
+/** Con quali unita' e' stata letta una tabella: un errore qui cambia tutto, quindi si dice sempre. */
+const unitsRead = (info) => (info.units && info.units.length ? `Unità lette nella tabella: ${info.units.join(', ')}.` : `Numeri letti in ${UNIT.f} e ${UNIT.m}, le unità scelte in alto.`);
 /** Aggiunge o sostituisce combinazioni lette da una tabella. */
-export function mergeLoads(list, replace = false) {
+export function mergeLoads(list, replace = false, info = {}) {
   if (!list.length) return;
   let more = ''; const now = part(), full = list.map((q) => ({ ...blank(firstType(now)), ...q })), other = full.filter((l) => partOf(l) !== now).length;
   update((s) => {
@@ -50,15 +53,15 @@ export function mergeLoads(list, replace = false) {
     s.sel = first ? s.loads.indexOf(first) : Math.min(s.sel, s.loads.length - 1); more = widen(s, add);
   });
   const where = other ? `${other === list.length ? 'Sono' : `${fmt(other, 0)} ${other === 1 ? 'è' : 'sono'}`} nella parte «${nameOf(now === 'slu' ? 'sle' : 'slu')}».` : '';
-  toast([list.length === 1 ? 'Una combinazione aggiunta.' : `${fmt(list.length, 0)} combinazioni aggiunte.`, where, more].filter(Boolean).join(' '), more || where ? { time: 7000 } : {});
+  toast([list.length === 1 ? 'Una combinazione aggiunta.' : `${fmt(list.length, 0)} combinazioni aggiunte.`, unitsRead(info), where, more].filter(Boolean).join(' '), { time: 7000 });
 }
 
 function onPaste(e) {
   const t = e.clipboardData && e.clipboardData.getData('text/plain');
   if (!t || !/[\t\n;]/.test(t.trim())) return;
   e.preventDefault();
-  const m = splitTable(t), head = loadsFromTable(m);
-  if (head) { mergeLoads(head, true); return; }
+  const m = splitTable(t), info = {}, head = loadsFromTable(m, info);
+  if (head) { mergeLoads(head, true, info); return; }
   if (unknownHeader(m)) { toast(HEADER_HELP, { error: true, time: 7000 }); return; }
   const el = e.target.closest('[data-cell]'), [, r, c] = el ? el.dataset.cell.split(':').map(Number) : [0, 0, 2], list = loadsFromCells(m, c);
   let more = '';
@@ -90,6 +93,8 @@ function ratioCell(L, wait) {
   return h('span', { class: cx('rt', L.ok ? 'ok' : 'bad'), title: L.ok ? 'Verificata' : 'Non verificata' }, h('span', { class: 'bar' }, h('i', { style: { width: w.toFixed(1) + '%' } })), h('b', null, v > 99 ? '> 99' : fmt(v, 2)), icon(L.ok ? 'check' : 'close', 12));
 }
 
+/** In kg i numeri convertiti hanno molte cifre: da 100 basta un decimale, da 1000 nessuno. Quello scritto a mano resta com'e'; nei dati non si arrotonda mai. */
+const decOf = (v) => { const q = Math.abs(v / UNIT.kF), typed = Math.abs(q * 1e3 - Math.round(q * 1e3)) < 1e-5; return !UNIT.dF || typed || q < 100 ? 3 : q < 1000 ? 1 : 0; };
 const COLH = [['name', 'Combinazione'], ['type', 'Tipo']];
 /** Che cosa scrivere nella tabella per il tipo scelto. */
 const WRITE = { retta: (a) => `N = 0, scrivi M_{${a}}`, presso: (a) => `scrivi N e M_{${a}}`, deviata: () => 'scrivi N, M_{x} e M_{y}' };
@@ -126,7 +131,7 @@ export function Loads() {
       h('td', { class: 'n' }, String(own.indexOf(i) + 1)),
       h('td', { class: 'nm' }, h('input', { type: 'text', value: l.name, spellcheck: 'false', 'aria-label': `Nome della combinazione ${own.indexOf(i) + 1}`, 'data-cell': `ld:${pos}:0`, placeholder: LOAD_TYPES[l.type].label, oninput: (e) => put('name')(e.target.value), onkeydown: cellKeys('ld', pos, 0, rows.length, last, skip) })),
       h('td', { class: 'ty' }, select(l.type, TYPES, put('type'), { label: 'Tipo di combinazione', title: LOAD_TYPES[l.type].long })),
-      comp.map(([k], j) => (shut(k) ? h('td', { class: 'off', title: `Taglio e torsione: ${SOON}`, key: 'o' + k }, l[k] ? fmt(l[k], 1) : '–') : off(k) ? h('td', { class: 'off', title: lockTip(kind, k), key: 'o' + k }, '0') : h('td', { key: 'c' + k, class: 'w' }, num(todo ? null : l[k], put(k), { dec: 3, empty: 0, cell: `ld:${pos}:${j + 2}`, label: `${k} combinazione ${i + 1}`, placeholder: todo ? 'scrivi' : null, cls: todo ? 'ask' : l[k] ? '' : 'zero', disabled: only && (k === 'Vy' || k === 'Vx' || k === 'T'), onkey: cellKeys('ld', pos, j + 2, rows.length, last, skip) })))),
+      comp.map(([k], j) => (shut(k) ? h('td', { class: 'off shr', title: `Taglio e torsione: ${SOON}`, key: 'o' + k }, l[k] ? fF(l[k], 1) : '–') : off(k) ? h('td', { class: 'off', title: lockTip(kind, k), key: 'o' + k }, '0') : h('td', { key: 'c' + k, class: 'w' }, num(todo ? null : l[k], put(k), { k: UNIT.kF, dec: decOf(l[k]), empty: 0, cell: `ld:${pos}:${j + 2}`, label: `${k} combinazione ${i + 1}`, placeholder: todo ? 'scrivi' : null, cls: todo ? 'ask' : l[k] ? '' : 'zero', disabled: only && (k === 'Vy' || k === 'Vx' || k === 'T'), onkey: cellKeys('ld', pos, j + 2, rows.length, last, skip) })))),
       h('td', { class: 'ra' }, ratioCell(by(i), R && (R.errors.length || (R.todo && R.todo.length)))),
       h('td', { class: 'x' }, h('button', { type: 'button', class: 'mini', title: 'Elimina la combinazione', 'aria-label': `Elimina la combinazione ${i + 1}`, onclick: () => update((q) => { q.loads.splice(i, 1); if (!q.loads.length) q.loads.push(autoName([], blank(firstType(now)))); q.sel = Math.max(0, Math.min(q.sel > i ? q.sel - 1 : q.sel, q.loads.length - 1)); }) }, icon('close', 12))));
   };
@@ -134,14 +139,14 @@ export function Loads() {
     h('div', { class: 'split', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': 'Altezza della tabella', tabIndex: 0, onpointerdown: startSplit, onkeydown: (e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setPrefs((p) => { p.tableH = clampH(p.tableH + (e.key === 'ArrowUp' ? 20 : -20)); }); } } }),
     h('div', { class: 'loads-h' }, h('h2', null, ask ? 'Scrivi qui le sollecitazioni' : 'Sollecitazioni', now === 'sle' ? h('span', null, ' di esercizio') : null), ask ? null : h('span', { class: 'count' }, n === 1 ? '1 combinazione' : `${fmt(n, 0)} combinazioni`, bad ? h('b', { class: 'bad' }, `, ${bad} non verificat${bad === 1 ? 'a' : 'e'}`) : null), only ? null : h('span', { class: 'kd' }, h('b', null, kind.label + ': '), rich(WRITE[kind.id](kind.axis))), h('span', { class: 'sp' }),
       btn('Aggiungi', () => { addLoad(); focusFirst(); }, { icon: 'plus', quiet: true }),
-      btn('Incolla', () => act.pasteClipboard((t) => { const m = splitTable(t); if (unknownHeader(m)) { toast(HEADER_HELP, { error: true, time: 7000 }); return; } const q = loadsFromTable(m) || loadsFromCells(m, 2).filter((l) => Object.keys(l).some((k) => k !== 'name' && k !== 'type')); if (q.length) mergeLoads(q); else toast('Negli appunti non ci sono sollecitazioni riconoscibili.', { error: true }); }), { icon: 'paste', quiet: true, title: `Aggiunge le combinazioni copiate da Excel (N, Mx, My${now === 'sle' ? '' : ', Vy, Vx, T'} oppure con intestazioni)` }),
+      btn('Incolla', () => act.pasteClipboard((t) => { const m = splitTable(t); if (unknownHeader(m)) { toast(HEADER_HELP, { error: true, time: 7000 }); return; } const info = {}, q = loadsFromTable(m, info) || loadsFromCells(m, 2).filter((l) => Object.keys(l).some((k) => k !== 'name' && k !== 'type')); if (q.length) mergeLoads(q, false, info); else toast('Negli appunti non ci sono sollecitazioni riconoscibili.', { error: true }); }), { icon: 'paste', quiet: true, title: `Aggiunge le combinazioni copiate da Excel (N, Mx, My${now === 'sle' ? '' : ', Vy, Vx, T'} oppure con intestazioni). Senza unità nelle intestazioni i numeri valgono in ${UNIT.f} e ${UNIT.m}` }),
       btn('', (e) => menu(e.currentTarget, [
         { label: 'Importa da Excel o CSV…', on: () => act.importLoadsFile() }, { label: 'Esporta in Excel', on: () => act.exportLoads('xlsx') }, { label: 'Esporta in CSV', on: () => act.exportLoads('csv') }, { sep: true },
         now === 'sle' ? { label: 'Crea combinazioni rare dalle SLU', hint: `prima stima: divide per γQ = ${fmt(s.opts.gammaQ, 2)}`, on: () => convert(true) } : { label: 'Crea combinazioni SLU dalle rare', hint: `prima stima: moltiplica per γQ = ${fmt(s.opts.gammaQ, 2)}`, on: () => convert(false) }, { sep: true },
         { label: 'Duplica la combinazione scelta', disabled: !n, on: () => update((q) => { q.loads.splice(sel + 1, 0, { ...q.loads[sel] }); q.sel = sel + 1; }) }, { label: 'Elimina tutte', hint: `quelle della parte «${nameOf(now)}»`, disabled: !n, danger: true, on: () => update((q) => { q.loads = q.loads.filter((l) => partOf(l) !== now); if (!q.loads.length) q.loads = [autoName([], blank(firstType(now)))]; q.sel = 0; }) },
       ], { right: true }), { icon: 'dots', quiet: true, title: 'Altre azioni sulla tabella' })),
     h('div', { class: 'loads-b', onpaste: onPaste }, h('table', null,
-      h('thead', null, h('tr', null, h('th', { class: 'n' }, ''), COLH.map(([k, t]) => h('th', { class: k === 'name' ? 'nm' : 'ty' }, t)), comp.map(([c, l, un, t]) => (shut(c) ? (c === SHEAR[0] ? h('th', { colSpan: 3, class: 'off lock', title: `Taglio e torsione: ${SOON}`, key: 'lk' }, h('span', null, icon('lock', 12), `Taglio, ${SOON}`)) : null) : off(c) ? h('th', { title: lockTip(kind, c), class: 'off', key: 'o' + c }, rich(l + ' = 0')) : h('th', { title: t, class: 'w', key: 'c' + c }, rich(l), h('small', null, un)))),
+      h('thead', null, h('tr', null, h('th', { class: 'n' }, ''), COLH.map(([k, t]) => h('th', { class: k === 'name' ? 'nm' : 'ty' }, t)), comp.map(([c, l, un, t]) => (shut(c) ? (c === SHEAR[0] ? h('th', { colSpan: 3, class: 'off lock', title: `Taglio e torsione: ${SOON}`, key: 'lk' }, h('span', null, icon('lock', 12), `Taglio, ${SOON}`)) : null) : off(c) ? h('th', { title: lockTip(kind, c), class: 'off', key: 'o' + c }, rich(l + ' = 0')) : h('th', { title: t, class: 'w', key: 'c' + c }, rich(l), h('small', null, UNIT[un])))),
         h('th', { class: 'ra' }, h('button', { type: 'button', class: cx('th', ui.sort && 'on'), title: ui.sort ? 'Torna all’ordine di inserimento' : 'Ordina dalla più gravosa', onclick: () => { ui.sort = !ui.sort; ui.page = 0; redraw(); } }, 'Coefficiente', ui.sort ? icon('down', 11) : null)), h('th', { class: 'x' }, ''))),
       h('tbody', null, n ? rows.map(one) : Empty(now, comp.length + 5)))),
     pages > 1 ? h('div', { class: 'pager' }, btn('', () => { ui.page--; redraw(); }, { icon: 'left', quiet: true, disabled: ui.page === 0, title: 'Pagina precedente' }), h('span', null, `${fmt(ui.page * PAGE + 1, 0)}–${fmt(Math.min(n, (ui.page + 1) * PAGE), 0)} di ${fmt(n, 0)}`), btn('', () => { ui.page++; redraw(); }, { icon: 'right', quiet: true, disabled: ui.page >= pages - 1, title: 'Pagina successiva' })) : null);

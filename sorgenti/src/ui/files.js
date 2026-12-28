@@ -7,7 +7,7 @@ import { toast, pick, menu } from './controls.js';
 import { parseProject, serializeProject, sectionFromSlu, newProject } from '../app/project.js';
 import { parseDxf, writeDxf } from '../io/dxf.js';
 import { openXlsx, writeXlsx } from '../io/xlsx.js';
-import { splitTable, loadsFromTable, loadsFromCells, unknownHeader, HEADER_HELP, LOAD_COLS, LOAD_HEAD } from '../app/loadtable.js';
+import { splitTable, loadsFromTable, loadsFromCells, unknownHeader, HEADER_HELP, loadHead, shownLoads } from '../app/loadtable.js';
 import { LOAD_TYPES, usedLoads, isService } from '../app/model.js';
 import { mergeLoads } from './loads.js';
 import { chartNM, chartMM, chartMK, chartCurv, dataMK, dataCurv, loadName } from './charts.js';
@@ -15,6 +15,7 @@ import { alongMoment } from '../engine/curvature.js';
 import { LIGHT } from './palette.js';
 import { V, sceneNode, selected, ultimateOf, axisOf } from './views.js';
 import { plain } from '../app/format.js';
+import { UNIT, shownIn } from '../app/units.js';
 import { refText, isBlank } from '../app/explain.js';
 import { barSummary } from '../app/rebar.js';
 import { NOTICE } from '../app/notice.js';
@@ -125,23 +126,23 @@ function guard(next) {
 
 export function importLoadsFile() { pick('.xlsx,.xlsm,.csv,.txt,.tsv', (f) => loadLoads(f).catch(fail)); }
 async function loadLoads(file) {
-  let m = [];
+  let m = []; const info = {};
   if (/\.xls[xm]$/i.test(file.name)) {
     const x = await openXlsx(file); let best = null;
-    for (const sh of x.sheets) { const r = []; await x.readSheet(sh, (c) => { r.push(Array.from(c, (v) => v ?? '')); return r.length < 100000; }); const q = loadsFromTable(r); if (q && q.length) { best = q; break; } if (!m.length) m = r; }
-    if (best) { mergeLoads(best); return; }
+    for (const sh of x.sheets) { const r = []; await x.readSheet(sh, (c) => { r.push(Array.from(c, (v) => v ?? '')); return r.length < 100000; }); const q = loadsFromTable(r, info); if (q && q.length) { best = q; break; } if (!m.length) m = r; }
+    if (best) { mergeLoads(best, false, info); return; }
   } else m = splitTable(await decode(file));
   if (unknownHeader(m)) throw new Error(HEADER_HELP);
-  const q = loadsFromTable(m) || loadsFromCells(m, 2).filter((l) => Object.keys(l).some((k) => !['name', 'type'].includes(k)));
+  const q = loadsFromTable(m, info) || loadsFromCells(m, 2).filter((l) => Object.keys(l).some((k) => !['name', 'type'].includes(k)));
   if (!q.length) throw new Error('Nel file non ho trovato colonne N, Mx, My, Vy, Vx, T.');
-  mergeLoads(q);
+  mergeLoads(q, false, info);
 }
 export async function exportLoads(kind) {
   // ogni combinazione prende l'esito dalla sua parte, SLU o SLE
-  const s = section(), all = ['slu', 'sle'].map((p) => ensure(s, p)).filter((R) => !notReady(R)), of = (l) => all.find((R) => R.part === partOf(l)), head = [...LOAD_COLS.map((k) => LOAD_HEAD[k]), 'Coefficiente', 'Esito'];
-  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length && !isBlank(l); return [l.name, LOAD_TYPES[l.type].label, l.N, l.Mx, l.My, l.Vy, l.Vx, l.T, has && Number.isFinite(q.ratio) ? { v: q.ratio, s: q.ok ? 'ok' : 'bad' } : '', has ? (q.ok ? 'verificata' : 'non verificata') : '']; });
+  const s = section(), all = ['slu', 'sle'].map((p) => ensure(s, p)).filter((R) => !notReady(R)), of = (l) => all.find((R) => R.part === partOf(l)), head = [...loadHead(), 'Coefficiente', 'Esito'];
+  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length && !isBlank(l); return [l.name, LOAD_TYPES[l.type].label, ...shownLoads(l), has && Number.isFinite(q.ratio) ? { v: q.ratio, s: q.ok ? 'ok' : 'bad' } : '', has ? (q.ok ? 'verificata' : 'non verificata') : '']; });
   if (kind === 'csv') { const c = (v) => { const t = typeof v === 'object' ? plain(v.v, 4) : typeof v === 'number' ? plain(v, 4) : String(v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }; download('\ufeff' + [head, ...rows].map((r) => r.map(c).join(';')).join('\r\n'), safe(s.name) + ' - sollecitazioni.csv', 'text/csv;charset=utf-8'); return; }
-  const chk = all.length ? [['Verifica', 'Riferimento', 'Combinazione', 'Valore', 'Limite', 'Unità', 'Coefficiente', 'Esito'], ...all.flatMap((R) => R.all.map((q) => [q.label.replace(/[_^{}]/g, ''), q.ref ? refText(q.ref) : '', q.load != null ? loadName(R.loads[q.load].load, q.load) : '', num(q.value), num(q.limit), q.unit, num(q.ratio), { v: q.ok ? 'sì' : q.advisory ? 'indicativa' : q.group === 'detail' ? 'limite non rispettato' : 'NO', s: q.ok ? 'ok' : q.advisory || q.group === 'detail' ? 'warn' : 'bad' }]))] : null;
+  const chk = all.length ? [['Verifica', 'Riferimento', 'Combinazione', 'Valore', 'Limite', 'Unità', 'Coefficiente', 'Esito'], ...all.flatMap((R) => R.all.map((q) => [q.label.replace(/[_^{}]/g, ''), q.ref ? refText(q.ref) : '', q.load != null ? loadName(R.loads[q.load].load, q.load) : '', num(q.value / shownIn(q.unit).k), num(q.limit / shownIn(q.unit).k), shownIn(q.unit).u, num(q.ratio), { v: q.ok ? 'sì' : q.advisory ? 'indicativa' : q.group === 'detail' ? 'limite non rispettato' : 'NO', s: q.ok ? 'ok' : q.advisory || q.group === 'detail' ? 'warn' : 'bad' }]))] : null;
   const E = all.find((R) => R.part === 'sle'), cur = E && E.loads.some((l) => l.curv && l.curv.every((q) => q.ok)) ? curvSheet(E) : null, not = all.map((R) => NOT_CHECKED[R.part]).filter(Boolean);
   download(await writeXlsx([{ name: 'Sollecitazioni', rows: [head, ...rows], widths: [24, 9, 11, 11, 11, 11, 11, 11, 13, 15], filter: true }, ...(chk ? [{ name: 'Verifiche', rows: chk, widths: [44, 52, 22, 12, 12, 9, 13, 21], formats: { 3: 'dec3', 4: 'dec3', 6: 'dec3' }, filter: true }] : []), ...(cur ? [cur] : []), { name: 'Avvertenza', rows: [['Avvertenza', ''], ...NOTICE, ...not.map((t) => ['Non verificati', t]), ...(cur && !s.opts.crackNtc ? [['Fessure', 'Metodo semplificato, non quello della norma: soglie con il solo calcestruzzo e αe = n.']] : [])], widths: [26, 160] }]), safe(s.name) + ' - verifiche.xlsx');
 }
@@ -149,16 +150,16 @@ export async function exportLoads(kind) {
 function curvSheet(R) {
   const rows = R.loads.filter((l) => l.curv).flatMap((l) => l.curv.filter((q) => q.ok).map((q) => {
     const a = (k) => num(alongMoment(k, l.load) * 1e6), M = Math.hypot(l.load.Mx, l.load.My);
-    return [loadName(l.load, l.index), q.id, num(l.load.N), num(M), l.load.N >= 0 && Number.isFinite(l.state.k[2]) ? num(l.state.k[2] * M) : '', num(q.phi), num(q.esh * 1e3), a(q.one.k), q.two.ok ? a(q.two.k) : '', num(q.zeta), a(q.k)];
+    return [loadName(l.load, l.index), q.id, num(l.load.N / UNIT.kF), num(M / UNIT.kM), l.load.N >= 0 && Number.isFinite(l.state.k[2]) ? num((l.state.k[2] * M) / UNIT.kM) : '', num(q.phi), num(q.esh * 1e3), a(q.one.k), q.two.ok ? a(q.two.k) : '', num(q.zeta), a(q.k)];
   }));
-  return { name: 'Curvatura', rows: [['Combinazione', 'Termine', 'N [kN]', 'M [kNm]', 'Mf [kNm]', 'φ', 'εcs [‰]', 'χ1 [10⁻³ 1/m]', 'χ2 [10⁻³ 1/m]', 'ζ', 'χm [10⁻³ 1/m]'], ...rows], widths: [24, 9, 11, 11, 11, 9, 10, 15, 15, 9, 15], formats: Object.fromEntries([3, 4, 5, 6, 7, 8, 9, 10].map((k) => [k, 'dec3'])) };
+  return { name: 'Curvatura', rows: [['Combinazione', 'Termine', `N [${UNIT.f}]`, `M [${UNIT.m}]`, `Mf [${UNIT.m}]`, 'φ', 'εcs [‰]', 'χ1 [10⁻³ 1/m]', 'χ2 [10⁻³ 1/m]', 'ζ', 'χm [10⁻³ 1/m]'], ...rows], widths: [24, 9, 11, 11, 11, 9, 10, 15, 15, 9, 15], formats: Object.fromEntries([3, 4, 5, 6, 7, 8, 9, 10].map((k) => [k, 'dec3'])) };
 }
 const num = (v) => (Number.isFinite(v) ? Math.round(v * 1e5) / 1e5 : '∞');
 
 /** Legge gli appunti; se il browser non lo permette apre un riquadro in cui incollare. */
 export async function pasteClipboard(on) {
   try { const t = await navigator.clipboard.readText(); if (t && t.trim()) { on(t); return; } } catch { /* permesso negato: si passa al riquadro */ }
-  openText({ title: 'Incolla le sollecitazioni', hint: 'Colonne nell’ordine N, Mx, My, Vy, Vx, T, oppure con la riga di intestazione. Anche nome e tipo, se ci sono.', ok: 'Aggiungi', on });
+  openText({ title: 'Incolla le sollecitazioni', hint: 'Colonne nell’ordine N, Mx, My, Vy, Vx, T, oppure con la riga di intestazione. Anche nome e tipo, se ci sono. Senza unità nelle intestazioni i numeri valgono in ' + `${UNIT.f} e ${UNIT.m}.`, ok: 'Aggiungi', on });
 }
 export async function copyText(t, msg) {
   try { await navigator.clipboard.writeText(t); toast(msg); } catch { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); toast(ok ? msg : 'Copia non riuscita.', { error: !ok }); }

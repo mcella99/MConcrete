@@ -1,4 +1,4 @@
-﻿MConcrete 1.12.1
+﻿MConcrete 1.13.0
 Verifica e progetto delle armature di sezioni in cemento armato secondo le NTC 2018
 Progetto indipendente, con codice e metodo di calcolo propri
 
@@ -61,6 +61,7 @@ PRIMI PASSI
      facoltative: servono per i limiti normativi, la flessione si verifica anche senza.
      I materiali partono da C25/30 e B450C.
   3. In basso scrivi le combinazioni, oppure incollale da Excel (colonne N, Mx, My).
+     Si scrivono in kN e kNm o, scegliendo «kg» in alto a destra, in kg e kgm.
      In alternativa usa Incolla o importa un file .xlsx o .csv. Le combinazioni di esercizio
      (rara, frequente, quasi permanente) si scrivono nella parte «Sezione SLE».
   4. A destra leggi l'esito. Finché mancano dati c'è l'elenco «Da completare»: un clic su
@@ -235,7 +236,22 @@ CONVENZIONI
 
   N positivo di compressione.
   Mx positivo comprime il lembo superiore, My positivo il lembo destro.
-  Forze in kN, momenti in kNm, tensioni in MPa, lunghezze in cm o in mm.
+  Forze in kN, momenti in kNm e tensioni in MPa, oppure in kg, kgm e kg/cm². Lunghezze in cm o mm.
+  Le unità si scelgono in alto a destra. Qui kg è il chilogrammo forza: 1 kN = 101,97 kg,
+  1 MPa = 10,197 kg/cm². I progetti salvati restano in kN e MPa, quindi si aprono con entrambe.
+
+
+NOVITÀ DELLA 1.13.0
+
+  - Si può lavorare in kg invece che in kN: il comando «kN | kg» è in alto a destra, accanto a
+    «cm | mm». Le forze passano in kg, i momenti in kgm, le tensioni in kg/cm².
+  - Cambia unità tutto insieme: sollecitazioni, materiali, risultati, formule, grafici, relazione ed
+    esportazioni in Excel e CSV. I numeri già scritti vengono convertiti.
+  - Il programma ricorda la scelta. La prima volta parte in kN.
+  - Incollando o importando una tabella si leggono le unità scritte nelle intestazioni (kN, kg, daN
+    o t), qualunque sia quella scelta in alto. Un messaggio dice come sono stati letti i numeri.
+  - Le caselle delle sollecitazioni sono più larghe: i numeri lunghi non vengono più tagliati.
+  - I calcoli non sono cambiati: esito e coefficienti sono gli stessi in kN e in kg.
 
 
 NOVITÀ DELLA 1.12.1

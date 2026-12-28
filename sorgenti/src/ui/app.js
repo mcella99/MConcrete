@@ -2,7 +2,8 @@
 
 import { WORD_W, mark, word } from './logo.js';
 import { h, render, watchFields } from './vdom.js';
-import { S, start, onRender, redraw, update, undo, redo, activate, duplicateSection, removeSection, addSection, setPrefs, saveLocal, section, notReady, part, setPart, result } from './store.js';
+import { S, start, onRender, redraw, update, undo, redo, activate, duplicateSection, removeSection, addSection, setPrefs, saveLocal, section, notReady, part, setPart, setForcesUnit, result } from './store.js';
+import { FORCES, UNIT } from '../app/units.js';
 import { PARTS, ELEMENTS, SOON } from '../app/scope.js';
 import { btn, seg, icon, menu, closeMenu, toast, tip, cx } from './controls.js';
 import { Panels, goTo } from './panels.js';
@@ -71,6 +72,7 @@ function Top() {
     secTabs(),
     h('div', { class: 'acts end' }, btn('', undo, { icon: 'undo', quiet: true, title: 'Annulla (Ctrl+Z)', disabled: !S.past.length }), btn('', redo, { icon: 'redo', quiet: true, title: 'Ripeti (Ctrl+Y)', disabled: !S.future.length }),
       seg(S.p.units, [['cm', 'cm'], ['mm', 'mm']], (v) => { update((_, p) => { p.units = v; }); redraw(true); }, { title: 'Unità delle lunghezze' }),
+      seg(UNIT.id, FORCES, setForcesUnit, { title: 'Unità di forze, momenti e tensioni' }),
       btn('', () => setPrefs((p) => { p.theme = dark ? 'light' : 'dark'; }), { icon: dark ? 'sun' : 'moon', quiet: true, title: dark ? 'Tema chiaro' : 'Tema scuro' }), btn('', openHelp, { icon: 'help', quiet: true, title: 'Convenzioni e scorciatoie' }), btn('Relazione', openReport, { icon: 'report', title: 'Relazione delle verifiche (Ctrl+P)', cls: 'rel' })));
 }
 
