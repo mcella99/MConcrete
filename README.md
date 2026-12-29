@@ -104,7 +104,7 @@ Codice e metodo di calcolo sono scritti da zero, sulla base delle NTC 2018 e del
 
 ## Licenza
 
-Copyright © 2026 l'autore di MConcrete.
+Copyright © 2026 Michele Cella.
 
 MConcrete è un software libero, distribuito con la [licenza GNU GPL](LICENSE), versione 3 o successiva: si può usare, copiare e modificare, ma chi distribuisce una versione modificata deve renderne disponibile il codice con la stessa licenza. È distribuito **senza alcuna garanzia**.
 
