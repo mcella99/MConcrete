@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Progetto: insieme di sezioni, lettura e scrittura dei file, importazione dei .slu originali,
 // modelli per le nuove sezioni ed esempi.
 
@@ -27,13 +29,14 @@ const bare = ({ id, name, ...s }) => JSON.stringify(fixKind(makeSection(s)));
 export const isEmptySection = (s) => bare(s) === bare(emptySection());
 
 export function newProject(sections) {
-  return { app: 'MConcrete', format: FORMAT, info: { title: '', author: '', client: '', notes: '' }, units: 'cm', active: 0, sections: (sections || [emptySection()]).map(withId) };
+  return { app: 'MConcrete', format: FORMAT, info: { title: '', author: '', notes: '' }, units: 'cm', active: 0, sections: (sections || [emptySection()]).map(withId) };
 }
 
 export function serializeProject(p) {
   const { app, info, units, active, sections } = p;
-  // formato 2 solo se serve: le versioni prima della 1.15 metterebbero sotto le stesse barre di sopra, senza dirlo
-  const format = sections.some((s) => s.bars.mode === 'perimeter' && s.bars.perimeter.low) ? 2 : 1;
+  // formato piu' alto solo se serve, perche' le versioni vecchie si fermino invece di sbagliare senza dirlo: prima della 1.15.0
+  // metterebbero sotto le stesse barre di sopra (2), prima della 1.15.1 non aumenterebbero il momento di una sezione intermedia (3)
+  const format = sections.some((s) => s.loads.some((l) => l.mid)) ? 3 : sections.some((s) => s.bars.mode === 'perimeter' && s.bars.perimeter.low) ? 2 : 1;
   return JSON.stringify({ app, format, info, units, active, sections: sections.map(({ id, ...s }) => s) }, null, 1);
 }
 
@@ -45,7 +48,10 @@ export function parseProject(text) {
   if (d.format > FORMAT) throw new Error('Il file è stato creato con una versione più recente di MConcrete.');
   // i progetti salvati prima della 1.1 usavano l'area lorda: riaprendoli i risultati non devono cambiare
   const p = newProject(d.sections.map((s) => makeSection({ ...s, opts: { net: false, ...s.opts } })));
-  p.info = { ...p.info, ...(d.info || {}) }; p.units = d.units === 'mm' ? 'mm' : 'cm'; p.active = Math.min(Math.max(0, d.active | 0), p.sections.length - 1);
+  // fino alla 1.15.0 c'era il committente: il campo non c'e' piu', quindi va nelle note, dove si vede e si puo' togliere
+  const { client, ...info } = d.info || {}, who = typeof client === 'string' ? client.trim() : '';
+  p.info = { ...p.info, ...info }; if (who) p.info.notes = [p.info.notes, `Committente: ${who}`].filter(Boolean).join('\n');
+  p.units = d.units === 'mm' ? 'mm' : 'cm'; p.active = Math.min(Math.max(0, d.active | 0), p.sections.length - 1);
   return p;
 }
 

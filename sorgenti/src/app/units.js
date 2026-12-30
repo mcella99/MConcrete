@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Unita' mostrate per forze, momenti e tensioni: kN, kNm e MPa oppure kg, kgm e kg/cm2.
 // I dati, i file e il calcolo restano sempre in kN, kNm e MPa: qui si converte soltanto cio' che si legge e cio' che si scrive.
 

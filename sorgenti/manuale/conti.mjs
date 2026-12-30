@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // I conti «a mano» del documento «Calcoli svolti»: formule chiuse per la sezione rettangolare, scritte apposta e senza
 // usare il motore del programma, cosi' il confronto finale ha senso. Unita': N, mm, MPa. Quote y misurate dal lembo superiore.
 
@@ -17,6 +19,11 @@ export const sigS = (e) => Math.max(-M.fyd, Math.min(M.fyd, M.Es * e)), sigC = (
 const a18 = bar(18), dp = 35 + 8 + 9;
 export const T = { b: 300, h: 500, dp, d: 500 - dp, As: 4 * a18, A2: 5 * a18, rows: [[dp, 5 * a18, '5φ18'], [500 - dp, 4 * a18, '4φ18']] };
 export const P = { b: 400, h: 400, dp, d: 400 - dp, As: 8 * a18, rows: [[dp, 3 * a18, '3φ18'], [200, 2 * a18, '2φ18'], [400 - dp, 3 * a18, '3φ18']] };
+// pilastri in cui comanda l'eccentricita' minima: 25x60 con 6φ16 (Q lungo il lato di 60, Qy lungo quello di 25) e 30x30 con 4φ16
+const a16 = bar(16), d6 = 35 + 8 + 8;
+export const Q = { b: 250, h: 600, As: 6 * a16, rows: [[d6, 2 * a16, '2φ16'], [300, 2 * a16, '2φ16'], [600 - d6, 2 * a16, '2φ16']] };
+export const Qy = { b: 600, h: 250, As: 6 * a16, rows: [[d6, 3 * a16, '3φ16'], [250 - d6, 3 * a16, '3φ16']] };
+export const Q3 = { b: 300, h: 300, As: 4 * a16, rows: [[d6, 2 * a16, '2φ16'], [300 - d6, 2 * a16, '2φ16']] };
 /** La stessa trave capovolta: momento negativo. */
 export const Tneg = { ...T, As: 5 * a18, A2: 4 * a18, rows: [[dp, 4 * a18, '4φ18'], [500 - dp, 5 * a18, '5φ18']] };
 
@@ -122,7 +129,9 @@ export function element() {
   for (const k of ['e', 'c']) { const q = t[k]; Object.assign(q, truss(300, t.d, t.A / q.s)); q.ratio = q.VEd / q.V; q.max = pitch(300, t.d, t.A, q.VEd); q.ast = (t.A / q.s) * 1000; q.n = Math.ceil(q.len / q.s); }
   for (const l of p.N) for (const k of ['e', 'c']) { l[k] = truss(400, p.d, p.A / p[k].s, (l.N * kN) / 160000); l[k].ratio = (l.Vy * kN) / l[k].V; }
   for (const l of p.N) l.bare = plainShear(400, p.d, 3 * a18, (l.N * kN) / 160000);
-  return { t, p, a1: (0.9 * t.d * t.e.cot) / 2, end: (t.e.VEd * t.e.cot) / 2, bare: plainShear(300, t.d, 4 * a18), none: plainShear(300, 500 - 35 - 9, 4 * a18) };
+  // sezioni intermedie del tratto centrale: [M, V, momento massimo dell'elemento]
+  const a1c = (0.9 * t.d * t.c.cot) / 2, MRd = ultimate(T4, 0).M, mid = [[25, 105, null], [100, 50, 120]].map(([m, v, cap]) => { const full = m * kNm + v * kN * a1c, MEd = cap ? Math.min(full, cap * kNm) : full; return { m, v, cap, full, MEd, ratio: MEd / MRd, back: Math.max(0, v * kN * a1c - m * kNm) }; });
+  return { a1c, MRd, mid, t, p, end: (t.e.VEd * t.e.cot) / 2, bare: plainShear(300, t.d, 4 * a18), none: plainShear(300, 500 - 35 - 9, 4 * a18) };
 }
 
 // ---- freccia della trave, Circolare C4.1.2.2.2
@@ -148,6 +157,12 @@ export function sagging({ g0 = 3.75, g1, g2, q, psi = 0.3 }, fixed = false) {
 /** Trave appoggiata con carichi moderati e la stessa trave con due incastri, come nell'esempio del programma. */
 export const LOADS = { free: { g1: 6, g2: 8, q: 8 }, fixed: { g1: 12, g2: 9, q: 17 } };
 
+/** Eccentricita' minima (4.1.2.3.4.2) nel 25x60: N = 1700 kN, Mx = 80 kNm, l0 = 6 m. Tre casi, vale il peggiore. */
+export function smallest() {
+  const e = Math.max(6000 / 200, 20), N = 1700 * kN, sx = ultimate(Q, N), sy = ultimate(Qy, N), squash = (S) => M.fcd * (S.b * S.h - S.As) + M.fyd * S.As, Me = N * e;
+  const N3 = squash(Q3), N3Ed = 900 * kN; return { e, N, Me, sx, sy, NRd: squash(Q), cases: [80 * kNm / sx.M, Me / sx.M, Me / sy.M], M3: ultimate(Q3, N3Ed).M, N3, r3: N3Ed / N3 };
+}
+
 export function solve() {
   const t = { Med: 120 * kNm, u: ultimate(T, 0), neg: ultimate(Tneg, 0), duct: ductility(T, 0) }, lt = longTerm(T), wT = whole(T, M.ne);
   const mfT = momentAt(T, wT, 0, M.fctm / 1.2), mfT2 = momentAt(T, wT, 0, M.fctm), sT = Object.fromEntries([['rara', 86], ['freq', 70], ['qp', 63]].map(([k, m]) => { const q = service(T, 15, 0, m * kNm); return [k, { ...q, m, w: crack(T, q, T.As) }]; }));
@@ -155,5 +170,5 @@ export function solve() {
   const p = Object.fromEntries([300, 900, 1800].map((n) => [n, ultimate(P, n * kN)])), lp = longTerm(P), wP = whole(P, M.ne), S = [['rara', 640, 92], ['freq', 570, 74], ['qp', 540, 66]];
   const sP = Object.fromEntries(S.map(([k, n, m]) => { const q = service(P, 15, n * kN, m * kNm); return [k, { ...q, n: 15, N: n, m, w: crack(P, q, 3 * a18), mdec: momentAt(P, wP, n * kN, 0), mf: momentAt(P, wP, n * kN, M.fctm / 1.2), mf2: momentAt(P, wP, n * kN, M.fctm) }]; }));
   const cP = [{ phi: 0, esh: 0, c: 1 }, { phi: lp.phi, esh: lp.tot, c: 0.5 }].map((o) => curvature(P, 540 * kN, 66 * kNm, sP.qp.mf2, o, sP.rara.m * kNm > sP.rara.mf2));
-  return { el: element(), f1: sagging(LOADS.free), f2: sagging(LOADS.fixed, true), t, lt, wT, mfT, mfT2, sT, cT, p, pd: ductility(P, 900 * kN), dev: skewUltimate(900 * kN, 100, 60), lp, wP, sP, cP };
+  return { el: element(), min: smallest(), f1: sagging(LOADS.free), f2: sagging(LOADS.fixed, true), t, lt, wT, mfT, mfT2, sT, cT, p, pd: ductility(P, 900 * kN), dev: skewUltimate(900 * kN, 100, 60), lp, wP, sP, cP };
 }

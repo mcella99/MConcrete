@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Geometria delle sezioni: contorni poligonali [mm], y verso l'alto.
 // Il contorno esterno e' antiorario, i fori sono orari: gli integrali
 // di contorno (Green) sommano quindi col segno giusto.

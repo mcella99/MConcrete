@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Barre sui quattro lati con sopra e sotto diversi, bracci interni delle staffe (staffa chiusa o ganci), elemento a piastra.
 
 import test from 'node:test';
@@ -56,7 +58,7 @@ test('progetti: quelli di prima si aprono uguali, quelli con sotto diverso non s
   const back = parseProject(JSON.stringify(old)).sections[0]; assert.equal(back.bars.perimeter.low, null); assert.equal(back.stirrups.inner, null); near(analyze(back).ratio, analyze(plain).ratio, 1e-12);
   const text = serializeProject(newProject([plain, mixed({ stirrups: { phi: 8, s: 150, inner: 'ganci' } })])); assert.equal(JSON.parse(text).format, 2);
   const q = parseProject(text).sections[1]; assert.deepEqual(q.bars.perimeter.low, { n: 5, phiC: 20, phiB: 20 }); assert.equal(q.stirrups.inner, 'ganci');
-  assert.equal(emptySection().bars.perimeter.low, null); assert.throws(() => parseProject(text.replace('"format": 2', '"format": 3')), /più recente/);
+  assert.equal(emptySection().bars.perimeter.low, null); assert.throws(() => parseProject(text.replace('"format": 2', '"format": 4')), /più recente/);
 });
 
 const beam = (legsY, inner, o = {}) => makeSection({ kind: 'retta', cover: 30, shape: { type: 'rect', b: 800, h: 300 }, bars: { layers: [{ pos: 'top', n: 6, phi: 16 }, { pos: 'bottom', n: 6, phi: 16 }] }, member: { type: 'trave', len: 5000 }, stirrups: { phi: 8, s: 150, legsY, inner }, loads: [{ type: 'SLU', Mx: 70, Vy: 400 }], ...o });

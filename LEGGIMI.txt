@@ -1,6 +1,7 @@
-﻿MConcrete 1.15.0
+﻿MConcrete 1.15.1
 Verifica di sezioni, travi e pilastri in cemento armato secondo le NTC 2018
 Progetto indipendente, con codice e metodo di calcolo propri
+Copyright © 2026 Michele Cella
 
 
 AVVERTENZA
@@ -15,8 +16,11 @@ AVVERTENZA
 
   Responsabilità. Il programma è gratuito e viene fornito così com'è, senza alcuna garanzia. Chi lo
   usa lo fa a proprio rischio e resta l'unico responsabile delle proprie scelte. Nei limiti
-  consentiti dalla legge, l'autore non ha alcuna responsabilità, civile o penale, per errori, danni
-  o altre conseguenze derivanti dall'uso del programma o dei suoi risultati.
+  consentiti dalla legge, l'autore non risponde di errori, danni o altre conseguenze derivanti
+  dall'uso del programma o dei suoi risultati.
+
+  Licenza. Questa avvertenza è un termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della
+  GPL 3.0 e va conservata nelle copie e nelle versioni modificate.
 
 
 AVVIO
@@ -79,8 +83,9 @@ PRIMI PASSI
      lunghezza, vincoli e carichi al metro.
   7. Nella parte «Elementi» aggiungi la lunghezza, se non c'è già, e nella tabella in basso il
      taglio V. Se il calcestruzzo da solo non basta, il programma chiede le staffe: si possono
-     scrivere o farsele proporre, anche diverse agli estremi e al centro.
-  8. «Relazione» prepara il documento da stampare o salvare in PDF.
+     scrivere o farsele proporre, anche diverse agli estremi e al centro. Accanto a ogni momento
+     indichi se è il massimo dell'elemento o quello di una sezione intermedia.
+  8. «Relazione» prepara il «Riepilogo di confronto», da stampare o salvare in PDF.
 
   «Nuovo» e «+» offrono anche sei modelli già compilati, da modificare.
   Il menu «Esempi» aggiunge sei casi pronti: uno per tipo di verifica, una trave con la freccia, una
@@ -118,7 +123,10 @@ CHE COSA CALCOLA
   - flessione retta: momento resistente con N = 0;
   - pressoflessione retta: momento resistente all'N di ogni combinazione, dominio N-M;
   - pressoflessione deviata: asse neutro inclinato, dominio Mx-My e superficie in 3D.
-  Nei pilastri compressi è compresa l'eccentricità minima (NTC 4.1.2.3.4.2).
+  Nei pilastri compressi è compresa l'eccentricità minima, e = max(l0/200; 20 mm) (NTC
+  4.1.2.3.4.2). Si provano tre casi, uno alla volta e mai sommati: i momenti scritti (Mx, My), poi
+  (N·ex, 0) e (0, N·ey). Vale il coefficiente più alto. Nelle sezioni non simmetriche si provano i
+  due versi. Se l0 non è scritta vale 20 mm, e un avviso accanto all'esito lo dice.
   Il diagramma momento-curvatura arriva fino alla rottura e dà la curvatura di prima
   plasticizzazione, quella ultima e la duttilità della sezione (NTC 4.1.2.3.4.2). È a N costante,
   con i materiali di progetto e senza il confinamento delle staffe. Non entra nell'esito.
@@ -147,9 +155,28 @@ CHE COSA CALCOLA
   - taglio di ogni tratto in due passi: prima il solo calcestruzzo (NTC 4.1.2.3.5.1); dove non
     basta il programma chiede le staffe e verifica con il traliccio a inclinazione variabile
     (NTC 4.1.2.3.5.2);
-  - passo più largo che porta il taglio e, separato, quello ammesso dalle regole di travi e pilastri
-    (NTC 4.1.6.1.1 e 4.1.6.1.2);
+  - passo più largo che porta il taglio e, separato, quello ammesso dalle regole di travi e
+    pilastri (NTC 4.1.6.1.1 e 4.1.6.1.2). Il passo si scrive libero, con qualsiasi misura. Il
+    programma ne propone uno fra quelli usuali (5; 7,5; 10; 12,5; 15; 20; 25 e 30 cm) dopo aver
+    rifatto tutta la verifica, flessione compresa: «Passa a … cm» stringe quanto serve, anche
+    quando manca il taglio, per rispettare i limiti; «Allarga a … cm» compare solo se il tratto
+    ha un taglio e se nessun coefficiente passa 1 o, se è già oltre 1, sale;
   - flessione o pressoflessione, come nella parte «Sezione SLU»;
+  - momento da verificare quando c'è il taglio (NTC 4.1.2.3.5.2, [4.1.30]). Per ogni combinazione
+    si sceglie fra «Momento massimo dell'elemento», MEd = |M|, e «Sezione intermedia», MEd = |M| +
+    V·a1, con a1 = 0,9·d·cot(theta)/2. Il campo facoltativo «M massimo» fa da tetto. Mx va con Vy,
+    My con Vx. Nella pressoflessione deviata si prova anche |M| - V·a1, non sotto zero e senza
+    guardare «M massimo»: con due momenti il più piccolo può essere il più gravoso, e vale il
+    coefficiente più alto. «M massimo» deve avere lo stesso segno di M: in una trave continua il
+    massimo in campata non vale per l'appoggio. Senza staffe le NTC non danno una formula per a1:
+    si usa 0,9·d, ricavato dal par. 4.1.2.3.5.1. Se V è diverso da zero e la scelta è «Momento
+    massimo dell'elemento», un avviso accanto all'esito e nella relazione ricorda che M non è
+    aumentato: esito e coefficiente non cambiano;
+  - lembo opposto: in una sezione intermedia, se V·a1 supera |M|, il diagramma traslato può tendere
+    anche il lembo opposto. Si prova il momento di segno contrario, V·a1 - |M|, con lo stesso N; in
+    deviata con tutti i valori dell'altro momento. Se il suo coefficiente supera 1 e il resto è
+    verificato l'esito è «Da controllare». A un appoggio di estremità, dove l'elemento finisce, il
+    conto può essere troppo severo;
   - numero e peso delle staffe, peso delle barre, volume del calcestruzzo.
   Queste sollecitazioni le scrivi tu. Vy e Vx si verificano uno alla volta. Le barre longitudinali
   sono le stesse su tutta la lunghezza.
@@ -165,7 +192,7 @@ IN VIA DI SVILUPPO
   - gerarchia delle resistenze;
   - strutture esistenti;
   - precompressione;
-  - pali e gruppi di barre.
+  - pali.
   L'esito «Verificata» non le comprende. I dati già scritti nei progetti restano salvati.
 
 
@@ -176,6 +203,41 @@ CHE COSA NON CALCOLA
   L'importazione diretta da SAP2000 non c'è ancora: per ora si incollano le combinazioni.
   Non ci sono nemmeno: DM 1996, Eurocodice 8, NTC 2008; armature diverse in testa e al
   piede del pilastro; staffe disegnate a mano indicando le barre da legare.
+
+
+LIMITI DA CONOSCERE
+
+  Casi in cui il programma non basta, o segue un'interpretazione perché la norma non precisa.
+  - Sollecitazioni: le scrivi tu, la struttura non è calcolata. Solo per la freccia i momenti si
+    ricavano dal carico.
+  - Elemento: sezione e barre longitudinali sono le stesse su tutta la lunghezza. Le barre si
+    considerano ancorate: ancoraggi e sovrapposizioni vanno controllati sul disegno.
+  - Pilastri snelli: il secondo ordine non è ancora verificato, quindi «Verificata» non basta.
+  - Taglio: Vy e Vx si verificano uno alla volta, non insieme. Altezza variabile e carichi appesi
+    non sono trattati (NTC 4.1.2.3.5.3).
+  - Taglio nelle sezioni circolari: larghezza e altezza utile seguono un criterio di letteratura
+    (Clarke e Birjandi, 1993), perché le NTC non le danno.
+  - Taglio con N di trazione: oltre una trazione media di 0,05·fctm il solo calcestruzzo non conta.
+    È una scelta, le NTC non danno un numero.
+  - Momento con il taglio: senza staffe a1 = 0,9·d è una scelta, le NTC non danno una formula. La
+    verifica del lembo opposto può essere troppo severa a un appoggio di estremità.
+  - Fessure con l'asse neutro inclinato: area efficace e distanza fra le barre seguono
+    un'interpretazione, perché la Circolare non ha una figura per questo caso.
+  - Fessure nelle sezioni sottili: riguarda pochi casi, con l'asse neutro inclinato, uno spessore
+    fino a 3,5 volte la distanza dell'asse delle barre dal bordo e barre sfalsate sulle due facce.
+    L'apertura può uscire più piccola del giusto. Quando succede un avviso lo dice: va controllata a
+    mano con Δsm = 0,75·(h - x) [C4.1.10].
+  - Fessure nelle sezioni circolari: l'area efficace è un anello lungo il bordo. È
+    un'interpretazione.
+  - Freccia: carico uniforme e vincoli perfetti. Sforzo normale e deformazione a taglio sono
+    trascurati. In pressoflessione deviata è solo quella per Mx.
+  - Limiti normativi: dove le NTC non danno numeri (interferro, copriferro per l'aderenza) i valori
+    sono della UNI EN 1992-1-1. I ganci non contano come staffe, per prudenza.
+  - «Progetta armatura»: guarda solo la resistenza a flessione e pressoflessione. Taglio, tensioni,
+    fessure e freccia vanno controllati dopo.
+  - Controlli: eccentricità minima, momento con il taglio, lembo opposto e fessure con l'asse neutro
+    inclinato sono controllati solo con un secondo calcolo che segue le stesse interpretazioni, non
+    con un altro programma. MConcrete.exe è provato su Windows 11 con Edge.
 
 
 QUANTO È PRECISO
@@ -196,18 +258,25 @@ QUANTO È PRECISO
     lembo a 3,5 per mille anche quando la sezione è tutta compressa; le NTC lo riducono.
   I valori e le ipotesi sono in sorgenti/test/riferimenti.test.js.
 
-  I conti a mano di «Calcoli svolti MConcrete.pdf» sono una prova automatica: 94 grandezze, SLU,
+  I conti a mano di «Calcoli svolti MConcrete.pdf» sono una prova automatica: 105 grandezze, SLU,
   SLE, taglio e freccia, uguali a quelle del programma.
   Il diagramma momento-curvatura è controllato con un secondo calcolo a strisce, scritto a parte, su
   419 sezioni (anche a L e in flessione deviata): scarto massimo 0,01% sui momenti, 0,07% su
-  curvature e duttilità.
+  curvature e duttilità. Il confronto è stato rifatto con la 1.15.1; non è fra le prove automatiche.
 
   Tensioni, fessure e curvatura della parte «SLE» sono controllate in due modi:
   - con tre fogli di calcolo di un corso universitario di Tecnica delle costruzioni: a parità di
     ipotesi, tensioni, soglie di fessurazione, apertura delle fessure e curvature coincidono su
     tutte le cifre confrontate (sorgenti/test/esercizio.test.js);
-  - con un secondo calcolo a fibre, scritto a parte, su 320 sezioni e 960 combinazioni: scarto
-    massimo 0,05% sulle tensioni, 0,13% sulle curvature.
+  - con un secondo calcolo a fibre, scritto a parte, su 320 sezioni rettangolari e a T e 960
+    combinazioni: scarto massimo 0,05% sulle tensioni del calcestruzzo compresso e dell'acciaio,
+    0,13% sulle curvature. Anche questo è stato rifatto con la 1.15.1 e non è fra le prove
+    automatiche.
+  L'apertura delle fessure in pressoflessione deviata è controllata con un altro calcolo a strisce,
+  scritto a parte, su 4.800 sezioni non circolari (rettangolari, a T, a L, a C, cave e
+  quadrilateri), anche tutte tese e con barre vicine: 13.214 aperture, differenze entro lo 0,04%. Un
+  conto uguale, su meno sezioni, è fra le prove automatiche (sorgenti/test/deviata.test.js), insieme
+  a quelli per le tensioni delle sezioni circolari e a L e per le fessure delle circolari.
 
   Il taglio della parte «Elementi» è controllato in tre modi:
   - con le formule delle NTC riscritte a parte, su travi e pilastri, tratto per tratto
@@ -216,6 +285,12 @@ QUANTO È PRECISO
     39 valori uguali a pari inclinazione delle bielle;
   - con VcaSlu 7.8: passo delle staffe, inclinazione delle bielle e resistenza senza staffe, entro
     gli arrotondamenti che stampa.
+
+  Eccentricità minima dei pilastri, momento con il taglio e lembo opposto sono controllati con un
+  secondo calcolo, scritto a parte: a strisce, e a fibre per la pressoflessione deviata e la sezione
+  a L (sorgenti/test/momento.test.js). Su 420 pilastri rettangolari simmetrici il coefficiente non
+  scende mai quando il momento cresce; su 2400 combinazioni in deviata «Sezione intermedia» non dà
+  mai un coefficiente più basso di quello dei momenti scritti.
 
   La freccia è controllata in tre modi (sorgenti/test/freccia.test.js):
   - con le formule note per travi a rigidezza costante, per tutti e quattro i vincoli;
@@ -244,6 +319,13 @@ SCELTE DI CALCOLO NELLA PARTE «SLE»
     Circolare», in «Criteri di esercizio», si usano invece il solo calcestruzzo e alfa_e = n, come
     in alcuni testi. Risultati, relazione ed Excel dichiarano il metodo semplificato.
   - Soglia di fessurazione: fctm/1,2 per le fessure, fctm per la curvatura.
+  - Asse neutro inclinato: la Circolare non ha una figura per questo caso. L'area efficace è la
+    fascia parallela all'asse neutro, alta hc,ef dal punto più teso. Per la regola delle barre
+    distanti più di 5·(c + φ/2) [C4.1.10] la distanza si misura lungo la superficie tesa, fra barre
+    vicine, come nelle sezioni circolari. Contano i lati rivolti al lembo teso entro 60 gradi, cioè
+    quelli la cui perpendicolare forma meno di 60 gradi con la perpendicolare all'asse neutro, e di
+    ogni lato le barre entro 2,5 volte la distanza dell'asse dal bordo. È un'interpretazione. Se il
+    momento gira, quando un lato entra nella regola l'apertura può salire di colpo.
   - Se una combinazione di esercizio apre le fessure, la sezione è considerata fessurata anche nelle
     altre combinazioni con lo stesso verso del momento.
   - Curvatura a lungo termine: viscosità e ritiro dalle tabelle delle NTC (11.2.10.6 e 11.2.10.7),
@@ -286,6 +368,47 @@ CONVENZIONI
   Forze in kN, momenti in kNm e tensioni in MPa, oppure in kg, kgm e kg/cm². Lunghezze in cm o mm.
   Le unità si scelgono in alto a destra. Qui kg è il chilogrammo forza: 1 kN = 101,97 kg,
   1 MPa = 10,197 kg/cm². I progetti salvati restano in kN e MPa, quindi si aprono con entrambe.
+
+
+NOVITÀ DELLA 1.15.1
+
+  - Corretto, SLU pilastri: se M superava N·e in una direzione, l'altra non era verificata; nelle
+    sezioni non simmetriche si provava un solo verso. Pilastri dati per «Verificata», o armati con
+    «Progetta armatura», possono non esserlo. Riaprendo il progetto il calcolo è già corretto.
+  - Corretto, SLU «Elementi»: se M non era il momento massimo e la spunta «Traslazione del
+    momento» era spenta, mancava V·a1. La correzione non è automatica: questi progetti si riaprono
+    con M non aumentato e un avviso accanto all'esito. Dove serve scegli «Sezione intermedia».
+  - Corretto, SLU «Elementi», pressoflessione deviata con la vecchia spunta accesa: V·a1 si
+    sommava soltanto, ma il momento più piccolo può essere il più gravoso. Ora si prova anche
+    |M| − V·a1 e il coefficiente può salire.
+  - SLU, «Elementi»: una scelta per ogni combinazione. «Momento massimo dell'elemento»: MEd = |M|.
+    «Sezione intermedia»: MEd = |M| + V·a1, con a1 = 0,9·d·cot θ/2 (NTC [4.1.30]); «M massimo»,
+    facoltativo e con lo stesso segno di M, è il limite.
+  - SLU, «Elementi», sezione intermedia: se V·a1 supera |M| il momento cambia segno e può essere
+    teso anche il lembo opposto: il programma verifica anche quello. Se il suo coefficiente supera
+    1 e il resto è verificato, l'esito è «Da controllare».
+  - SLU, pilastri: e = max(l0/200; 20 mm) (NTC 4.1.2.3.4.2). Tre verifiche separate: momenti
+    scritti, N·e attorno a x, N·e attorno a y. Vale la peggiore. Se M è minore di N·e nelle due
+    direzioni il coefficiente può scendere: prima i momenti si sommavano. Senza l0 compare un
+    avviso.
+  - Corretto, SLU «Elementi», sezioni circolari o a poligono regolare (da 6 lati) con la vecchia
+    spunta accesa: V·a1 andava tutto su Mx. Ora Mx va con Vy e My con Vx: in deviata e con il
+    momento attorno a y il coefficiente può cambiare.
+  - Corretto, SLU «Elementi»: «Allarga a … cm», «Passa a … cm», «Inserisci le staffe» e «Metti le
+    staffe minime» guardavano solo il taglio e i limiti delle NTC, e nelle sezioni intermedie la
+    flessione poteva non tornare. Ora scelgono il passo rifacendo tutta la verifica.
+  - Corretto, SLE, fessure: con l'asse neutro inclinato e barre tese distanti più di 5·(c + φ/2)
+    l'apertura era troppo piccola. Riguarda la deviata e, con un solo momento, sezioni o armature
+    non simmetriche; non le circolari. Nelle sezioni sottili può esserlo ancora: c'è un avviso.
+  - Non cambiano: momenti resistenti e taglio allo SLU; tensioni, curvatura e freccia allo SLE.
+    Progetti salvati: la vecchia spunta accesa diventa «Sezione intermedia». Un file con «Sezione
+    intermedia» non si apre con le versioni precedenti.
+  - Quando comanda la compressione il programma scrive N/NRd: prima scriveva M/MRd con un valore
+    sbagliato, ma il coefficiente era giusto. I conti delle regole nuove sono nel manuale (pagine
+    5 e 11) e in «Calcoli svolti» (pagine 5, 6 e 15).
+  - Relazione: titolo «Riepilogo di confronto», «Compilato da» al posto di «Progettista», tolto
+    «Committente», che nei progetti salvati passa nelle note. Avvertenza nuova, da accettare al
+    primo avvio. Nel LEGGIMI e nel manuale c'è la sezione «Limiti da conoscere».
 
 
 NOVITÀ DELLA 1.15.0
@@ -427,7 +550,7 @@ NOVITÀ DELLA 1.9.0
 
   Il programma verifica solo la resistenza a flessione retta, pressoflessione retta e deviata, con i
   limiti normativi segnalati a parte. Hanno il lucchetto anche esercizio, snellezza e secondo
-  ordine, duttilità e momento-curvatura, precompressione, pali e gruppi di barre.
+  ordine, duttilità e momento-curvatura, precompressione e pali.
   Un progetto che prima non era verificato per una di queste voci ora può risultare «Verificata».
   Attenzione ai pilastri snelli: il momento non è più aumentato per il secondo ordine.
   I progetti con cavi o con sole barre si aprono ancora, ma senza esito.
@@ -583,9 +706,10 @@ PROGETTO INDIPENDENTE E LICENZA
   VcaSlu e gli altri programmi citati appartengono ai rispettivi autori: sono nominati solo per i
   confronti dei risultati e, nel caso di VcaSlu, perché MConcrete può importare i file .slu.
 
+  Copyright © 2026 Michele Cella.
   MConcrete è un software libero: si può usare, copiare e modificare secondo la licenza GNU General
   Public License, versione 3 o successiva (file LICENSE). È distribuito SENZA ALCUNA GARANZIA.
 
   Il codice è nella cartella sorgenti. Con Node.js:
-    npm test                    esegue le prove del motore di calcolo
+    npm test                    esegue le prove automatiche
     node launcher/exe.mjs       ricrea MConcrete.html, MConcrete.exe e gli esempi

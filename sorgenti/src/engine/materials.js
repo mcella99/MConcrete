@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Materiali secondo NTC 2018 (D.M. 17/01/2018).
 // Unita' interne: N, mm, MPa. Deformazioni adimensionali (0.0035 = 3,5 per mille).
 

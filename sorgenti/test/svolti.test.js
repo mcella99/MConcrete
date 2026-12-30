@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Esercizi d'esame svolti su carta (flessione, pressoflessione retta e deviata, tensioni di esercizio) rifatti in tre modi:
 // il numero scritto a mano, un conto a strisce o a quadratini che non usa il motore, il programma.
 // Sulla carta il calcestruzzo e' un blocco 0,8 x a tensione fcd, con Es = 210000 e area lorda. Il programma usa la

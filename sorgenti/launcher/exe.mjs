@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Prepara la cartella del programma: la pagina, MConcrete.exe e gli esempi. Per l'eseguibile usa il compilatore
 // C# gia' presente in Windows (.NET Framework 4). Uso: node launcher/exe.mjs [uscita.exe] [--prova]
 

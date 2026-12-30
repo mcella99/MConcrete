@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Documento «Calcoli svolti»: scrive calcoli.html con i passaggi e i numeri di conti.mjs, da stampare in PDF con Edge.
 // node manuale/calcoli.mjs
 import fs from 'node:fs';
@@ -9,7 +11,7 @@ import { compare, support, beamRuns, columnRuns } from './confronto.mjs';
 import { elementScene, VIEW } from '../src/ui/beam.js';
 import { chartDefl } from '../src/ui/deflview.js';
 import { LIGHT } from '../src/ui/palette.js';
-import { NOTICE } from '../src/app/notice.js';
+import { COPYRIGHT, NOTICE } from '../src/app/notice.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), V = JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version;
 const kN = (v, d = 1) => F(v / 1e3, d), km = (v, d = 2) => F(v / 1e6, d), pm = (v, d = 3) => F(v * 1e3, d), cu = (v, d = 3) => F(v * 1e6, d), a18 = bar(18);
@@ -26,6 +28,7 @@ const trials = (S, N, list, eTop = M.ecu) => table(['x di prova [mm]', 'C [kN]',
 
 // ---------------------------------------------------------------- testo
 const head = `<img class="logo" src="../launcher/logo-chiaro.svg" alt="MConcrete"><h1>Calcoli svolti</h1>
+<p>MConcrete ${V}. ${COPYRIGHT}. Licenza GNU GPL 3.0 o successiva.</p>
 <p class="lead">Tutti i conti che MConcrete fa su una sezione rettangolare, passaggio per passaggio: stato limite ultimo, stato limite di esercizio con la freccia della trave e taglio con le staffe a tratti, secondo NTC 2018 e Circolare 7/2019.</p>
 <div class="box"><b>A che cosa serve.</b> Chi usa un programma deve poter sapere che cosa calcola. Qui ogni formula è scritta, poi ripetuta con i numeri, con il paragrafo di norma da cui viene. I conti si possono rifare con una calcolatrice. L'ultima parte mette i risultati a mano accanto a quelli del programma.</div>
 <div class="box"><b>Solo per confronto e predimensionamento.</b> MConcrete non sostituisce il calcolo strutturale né le verifiche del progettista. Il testo completo è nella parte 11.</div>
@@ -90,12 +93,14 @@ ${table(['Regola', 'Riferimento', 'Conto', 'Valore', 'Limite', 'Esito'], [
   ['Passo delle staffe', 'NTC 4.1.6.1.1', 'min(0,8·448; 1000/3)', '150 mm', '≤ 333 mm', ok(150, 333)],
   ['Passo con barre compresse', 'NTC 4.1.6.1.1', '15·18', '150 mm', '≤ 270 mm', ok(150, 270)]], 'lim')}`;
 
-const p9 = h.p[900], p3 = h.p[300], p18 = h.p[1800], p0 = ultimate(P, 0), pd = h.pd, xbal = (P.d * M.ecu) / (M.ecu + M.eyd), bal = breakAt(P, xbal), full = breakAt(P, 1e9), Nt = -P.As * M.fyd, xpm = 278, best = Array.from({ length: 2000 }, (_, i) => breakAt(P, 150 + i * 0.05)).reduce((a, q) => (q.M > a.M ? q : a));
+const mi = h.min, p9 = h.p[900], p3 = h.p[300], p18 = h.p[1800], p0 = ultimate(P, 0), pd = h.pd, xbal = (P.d * M.ecu) / (M.ecu + M.eyd), bal = breakAt(P, xbal), full = breakAt(P, 1e9), Nt = -P.As * M.fyd, xpm = 278, best = Array.from({ length: 2000 }, (_, i) => breakAt(P, 150 + i * 0.05)).reduce((a, q) => (q.M > a.M ? q : a));
 const curve = [[Nt, 0], ...Array.from({ length: 60 }, (_, i) => breakAt(P, 1 + i * 2)), ...Array.from({ length: 56 }, (_, i) => breakAt(P, 122 + i * 5)), ...Array.from({ length: 40 }, (_, i) => breakAt(P, 402 * 1.12 ** i)), full].map((q) => (Array.isArray(q) ? q : [q.N, Math.max(0, q.M)]));
 const s4 = `<h2>4. Pilastro, SLU: pressoflessione retta</h2>
 <p>N = 900 kN, M_{Ed} = 130 kNm. La differenza rispetto alla trave è una sola: la somma delle forze interne deve dare N, non zero ${ref('NTC 4.1.2.3.4.2')}.</p>
 <h3>Passo 1. Eccentricità minima ${ref('NTC 4.1.2.3.4.2')}</h3>
-${f(`e_{min} = max(l_{0}/200; 20 mm) = max(3000/200; 20) = 20 mm`, `M_{min} = 900·0,020 = 18 kNm, minore di 130 kNm: resta M_{Ed} = 130 kNm`)}
+<p>Il pilastro va verificato anche con la compressione spostata dal centro di almeno e. Il programma prova tre casi, uno alla volta e mai sommati, e tiene il coefficiente più alto: i momenti scritti, N·e attorno a x, N·e attorno a y. Se manca l_{0} il programma usa e = 20 mm e lo scrive in un avviso.</p>
+${f(`e = max(l_{0}/200; 20 mm) = max(3000/200; 20) = 20 mm,   uguale nelle due direzioni`, `N·e = 900·0,020 = 18 kNm      casi (M_{x}; M_{y}):  (130; 0)   (18; 0)   (0; 18)`)}
+<p>La sezione è quadrata e armata allo stesso modo sui due lati, quindi comanda il momento scritto: M_{Ed} = 130 kNm.</p>
 <h3>Passo 2. Si cerca x</h3>
 <p>C = ${F(B1, 4)}·400·x·${F(M.fcd, 3)} = ${F(B1 * 400 * M.fcd, 1)}·x. Le barre sono su tre file: y = 52, 200 e 348 mm.</p>
 ${trials(P, 9e5, [180, 220, p9.x])}
@@ -106,6 +111,11 @@ ${f(`M_{Rd}(N = 900) = <b>${km(p9.M)} kNm</b>,   M_{Ed}/M_{Rd} = 130/${km(p9.M)}
 <h3>Lo stesso momento con altri due sforzi normali</h3>
 ${table(['N [kN]', 'x [mm]', 'ε barre lontane [‰]', 'acciaio teso', 'M<sub>Rd</sub> [kNm]', 'M<sub>Ed</sub>/M<sub>Rd</sub>'], [[300, p3], [900, p9], [1800, p18]].map(([N, q]) => [F(N, 0), F(q.x, 2), pm(-q.es), q.es >= M.eyd ? 'snervato' : 'elastico', km(q.M), `${F(130e6 / q.M, 3)} ${ok(130e6, q.M)}`]))}
 <p>Il pilastro resiste di più con N = 900 che con N = 300, e di meno con N = 1800: per questo M_{Rd} va sempre calcolato con l'N della combinazione.</p>
+<h3>Un pilastro in cui comanda l'eccentricità minima</h3>
+<p>Pilastro 25×60 cm, 6φ16 (tre per lato lungo), copriferro 35 mm, staffe φ8, l_{0} = 6,00 m nelle due direzioni, N = 1700 kN, M_{x} = 80 kNm. Il centro delle barre è a 35 + 8 + 8 = 51 mm dal lembo. I passaggi per M_{Rd} sono quelli di sopra.</p>
+${f(`e = max(6000/200; 20) = ${F(mi.e, 0)} mm,   N·e = 1700·0,030 = ${km(mi.Me, 0)} kNm`)}
+${table(['Caso', 'altezza che lavora', 'x [mm]', 'M<sub>Ed</sub> [kNm]', 'M<sub>Rd</sub> [kNm]', 'M<sub>Ed</sub>/M<sub>Rd</sub>'], [['Momento scritto, (80; 0)', '600 mm', F(mi.sx.x, 1), '80', km(mi.sx.M), F(mi.cases[0], 3)], ['(N·e; 0)', '600 mm', F(mi.sx.x, 1), km(mi.Me, 0), km(mi.sx.M), F(mi.cases[1], 3)], ['(0; N·e)', '250 mm', F(mi.sy.x, 1), km(mi.Me, 0), km(mi.sy.M), `<b>${F(mi.cases[2], 3)}</b>`]])}
+<p>Vale ${F(mi.cases[2], 3)}: il momento scritto agisce sul lato lungo, ma la direzione debole è l'altra. Il programma controlla anche la sola compressione, N_{Rd} = f_{cd}·(A_{c} − A_{s}) + f_{yd}·A_{s} = ${kN(mi.NRd, 0)} kN, che qui dà 1700/${F(mi.NRd / 1e3, 0)} = ${F(mi.N / mi.NRd, 3)}. In un 30×30 con 4φ16, stessa l_{0} e N = 900 kN, comanda invece proprio questa: N·e = 27 kNm su M_{Rd} = ${km(mi.M3)} kNm dà ${F(27e6 / mi.M3, 3)}, mentre 900/${F(mi.N3 / 1e3, 0)} = <b>${F(mi.r3, 3)}</b>.</p>
 <h3>Il dominio N–M</h3>
 <p>Ripetendo il conto per tutti gli assi neutri possibili si ottiene la curva. Un'azione è verificata se il suo punto cade dentro.</p>
 <div class="side"><div>${domain(curve, [[p3.N, p3.M, '300', { dx: -7, dy: -7, a: 'end' }, 1], [p9.N, p9.M, '900', { dx: -4, dy: -9, a: 'end' }, 1], [p18.N, p18.M, '1800', { dx: 8, dy: -3 }, 1], [p0.N, p0.M, 'N = 0', { dx: 8, dy: 9 }], [Nt, 0, '', {}], [full.N, 0, '', {}]], 130, 90)}</div><div>
@@ -161,7 +171,7 @@ ${f(`h_{c,ef} = min[2,5·(h − d); (h − x)/3; h/2]`, `  = min[130; ${F(tf.w.l
 <p>Deformazione media dell'acciaio e distanza massima fra le fessure, combinazione frequente. k_{t} = 0,4 (carichi di lunga durata), k_{1} = 0,8 (barre ad aderenza migliorata), k_{2} = 0,5 (flessione), α_{e} = E_{s}/E_{cm} = ${F(M.ne, 3)}, c = 43 mm è il copriferro della barra:</p>
 ${f(`ε_{sm} = [σ_{s} − k_{t}·f_{ctm}·(1 + α_{e}·ρ_{eff})/ρ_{eff}]/E_{s} = [${F(tf.ss, 1)} − 0,4·${F(M.fctm, 3)}·(1 + ${F(M.ne, 3)}·${F(tf.w.rho, 5)})/${F(tf.w.rho, 5)}]/210000 = ${F(tf.w.a * 1e3, 3)}‰`, `con minimo 0,6·σ_{s}/E_{s} = 0,6·${F(tf.ss, 1)}/210000 = ${F(tf.w.b * 1e3, 3)}‰`, `s_{r,max} = 3,4·c + 0,425·k_{1}·k_{2}·φ/ρ_{eff} = 3,4·43 + 0,425·0,8·0,5·18/${F(tf.w.rho, 5)} = ${F(tf.w.sr, 1)} mm`, `w_{k} = 1,7·ε_{sm}·Δ_{sm} = ε_{sm}·s_{r,max} = ${F(tf.w.esm * 1e3, 3)}‰·${F(tf.w.sr, 1)} = <b>${F(tf.w.wk, 3)} mm</b>`)}
 ${table(wkHead, [wkRow('Frequente', tf, 0, '0,4'), wkRow('Quasi permanente', tq, 0, '0,3')])}
-<p>Limiti della Tab. 4.1.IV per ambiente ordinario e armatura poco sensibile. La formula di s_{r,max} vale con barre vicine, interasse ≤ 5·(c + φ/2) = 260 mm: qui è 49 mm. Con barre più lontane il programma usa 1,3·(h − x).</p>
+<p>Limiti della Tab. 4.1.IV per ambiente ordinario e armatura poco sensibile. La formula di s_{r,max} vale con barre vicine, interasse ≤ 5·(c + φ/2) = 260 mm: qui è 49 mm. Con barre più lontane il programma usa 1,7·0,75·(h − x) [C4.1.10].</p>
 <h3>Passo 5. Curvatura ${ref('Circolare C4.1.2.2.2')}</h3>
 <p>Combinazione quasi permanente, M = 63 kNm. Fra una fessura e l'altra il calcestruzzo collabora: la curvatura vera sta fra quella della sezione integra, χ_{1}, e quella della sezione fessurata, χ_{2}. La soglia qui è f_{ctm}: M_{f} = ${F(M.fctm, 3)}·${F(WT / 1e3, 0)}·10³ = ${km(h.mfT2)} kNm.</p>
 <p><b>Breve termine</b>, n = ${F(cb.n, 3)}: sezione integra J = ${F(cb.w.J / 1e4, 0)} cm⁴; sezione fessurata x = ${F(cb.q.x, 2)} mm, J = ${F(cb.q.Jn / 1e4, 0)} cm⁴. Sono le formule dei Passi 1 e 3 con questo n al posto di 15.</p>
@@ -226,10 +236,15 @@ ${f(`V_{Rsd} = 0,9·d·(A_{sw}/s)·f_{yd}·cot θ   ${ref('[4.1.27]')}      V_{R
 ${f(`v = V_{Ed}/(0,9·d·b_{w}·0,5·f_{cd}),   cot θ = min{2,5; [1 + √(1 − 4v²)]/(2v)},   s = A_{sw}·0,9·d·f_{yd}·cot θ/V_{Ed}`, `estremi:  v = 170/${kN(Q9(448, 300))} = ${F(XT.e.VEd / Q9(448, 300), 3)},  cot θ = ${F(XT.e.max.cot, 2)},  s = <b>${F(XT.e.max.s, 0)} mm</b>`, `centro:  v = 105/${kN(Q9(448, 300))} = ${F(XT.c.VEd / Q9(448, 300), 3)},  cot θ = ${F(XT.c.max.cot, 2)},  s = <b>${F(XT.c.max.s, 0)} mm</b>`)}
 <h3>Passo 5. Limiti normativi, a parte ${ref('NTC 4.1.6.1.1')}</h3>
 ${table(['Regola', 'Conto', 'Estremi', 'Centro', 'Limite'], [['Staffe minime', '1,5·300', `${F(XT.e.ast, 0)} mm²/m`, `${F(XT.c.ast, 0)} mm²/m`, '≥ 450 mm²/m'], ['Passo massimo', 'min(0,8·448; 1000/3)', '150 mm', '200 mm', '≤ 333 mm'], ['Passo con barre compresse', '15·18', '150 mm', '200 mm', '≤ 270 mm']])}
-<p>Il passo più largo ammesso dalle regole è il più piccolo fra 333, 270 e quello delle staffe minime, ${F(XT.A, 2)}·1000/450 = ${F((XT.A * 1000) / 450, 0)} mm. Il programma mostra i due valori separati, quello del taglio e quello delle regole, e propone la misura intera più larga che rispetta tutti e due: 200 mm.</p>
+<p>Il passo più largo ammesso dalle regole è il più piccolo fra 333, 270 e quello delle staffe minime, ${F(XT.A, 2)}·1000/450 = ${F((XT.A * 1000) / 450, 0)} mm. Il programma mostra i due valori separati, quello del taglio e quello delle regole, e propone il passo più largo, fra quelli usuali (50, 75, 100, 125, 150, 200, 250 e 300 mm), che rispetta tutti e due senza peggiorare l'esito: 200 mm.</p>
 <h3>Passo 6. Effetti sulle barre longitudinali ${ref('NTC 4.1.2.3.5.2, [4.1.30]; 4.1.6.1.1')}</h3>
-${f(`traslazione del diagramma dei momenti:  a_{1} = 0,9·d·cot θ/2 = 0,9·448·2,5/2 = ${F(X.a1, 0)} mm`, `all'appoggio di estremità:  F = V_{Ed}·cot θ/2 = 170·2,5/2 = ${kN(X.end)} kN,   A_{s} ≥ F/f_{yd} = ${F(X.end / M.fyd, 0)} mm²;   ci sono 4φ18 = ${F(T.As, 0)} mm²`)}
-<p>Il programma aumenta M_{Ed} di V_{Ed}·a_{1} solo se si mette la spunta «Traslazione del momento»: serve quando i momenti scritti non sono già quelli del diagramma traslato.</p>
+<p><b>Momento da verificare.</b> Le NTC chiedono di dimensionare le barre con il diagramma dei momenti traslato di a_{1}, nel verso meno favorevole. Dove il momento è massimo non cambia nulla; nelle altre sezioni il momento cresce al più di V_{Ed}·a_{1} e non supera il massimo dell'elemento. Per ogni combinazione si sceglie quindi dove si trova:</p>
+<ul><li><b>Momento massimo dell'elemento</b> (scelta di partenza): M_{Ed} = |M|. È il caso delle due combinazioni di questa trave, 145 kNm all'appoggio e 120 kNm in campata.</li><li><b>Sezione intermedia:</b> M_{Ed} = |M| + V_{Ed}·a_{1}. Se si scrive anche «M massimo», che deve avere lo stesso segno di M, M_{Ed} non lo supera.</li></ul>
+${f(`a_{1} = 0,9·d·cot θ/2 = 0,9·448·${F(XT.c.cot, 1)}/2 = <b>${F(X.a1c, 0)} mm</b>`, `M = 25, V = 105:  M_{Ed} = 25 + 105·${F(X.a1c / 1e3, 3)} = <b>${km(X.mid[0].MEd, 1)} kNm</b>,   M_{Ed}/M_{Rd} = ${km(X.mid[0].MEd, 1)}/${km(X.MRd, 1)} = ${F(X.mid[0].ratio, 3)}`, `M = 100, V = 50, M massimo 120:  100 + 50·${F(X.a1c / 1e3, 3)} = ${km(X.mid[1].full, 1)} &gt; 120,   quindi M_{Ed} = <b>120 kNm</b>,   M_{Ed}/M_{Rd} = ${F(X.mid[1].ratio, 3)}`)}
+<p><b>Lembo opposto.</b> Nel primo caso V_{Ed}·a_{1} = ${km(X.mid[0].full - X.mid[0].m * 1e6, 1)} kNm supera M = 25: da una parte il diagramma traslato cambia segno e tende il lembo superiore. Il programma prova anche quel momento, con lo stesso N. Se il suo coefficiente supera 1 e tutto il resto è verificato, l'esito è <b>«Da controllare»</b>. Qui basta, perché i ferri sono 4φ18 anche sopra:</p>
+${f(`M = −(${km(X.mid[0].full - X.mid[0].m * 1e6, 1)} − 25) = <b>−${km(X.mid[0].back, 1)} kNm</b>,   coefficiente ${km(X.mid[0].back, 1)}/${km(X.MRd, 1)} = ${F(X.mid[0].back / X.MRd, 3)}`)}
+<p>Nella pressoflessione deviata M_{x} va con V_{y} e M_{y} con V_{x}. Si prova anche |M| − V_{Ed}·a_{1}, non sotto zero, perché con due momenti il più piccolo può essere il più gravoso. Senza staffe le NTC non danno una formula per a_{1}: il programma usa a_{1} = 0,9·d, ricavato dal par. 4.1.2.3.5.1, con fessure a 45° e nelle barre uno sforzo in più pari al taglio.</p>
+${f(`all'appoggio di estremità:  F = V_{Ed}·cot θ/2 = 170·2,5/2 = ${kN(X.end)} kN,   A_{s} ≥ F/f_{yd} = ${F(X.end / M.fyd, 0)} mm²;   ci sono 4φ18 = ${F(T.As, 0)} mm²`)}
 <h3>Passo 7. Numero delle staffe</h3>
 ${f(`estremi:  1200/150 = 8 per parte      centro:  3600/200 = 18      totale 8 + 18 + 8 = 34`)}
 <p>Se la divisione non è esatta si arrotonda per eccesso. Nel disegno le staffe sono distribuite in modo uniforme nel tratto, quindi a un passo non più largo di quello scritto; la verifica usa il passo scritto.</p>
@@ -273,17 +288,16 @@ ${table(['', 'X [kNm]', '−p·L²/12, senza fessure', 'M in mezzeria [kNm]', 'f
 
 const s11 = `<h2>11. Scelte di calcolo, limiti e avvertenza</h2>
 <p>Un altro programma può dare numeri un po' diversi senza che uno dei due sbagli. Di solito dipende da queste scelte.</p>
-<ul><li><b>Area delle barre</b> tolta dal calcestruzzo compresso, allo SLU. Senza toglierla M_{Rd} sale leggermente.</li><li><b>Modulo dell'acciaio:</b> 200000 MPa allo SLU, 210000 MPa in esercizio.</li><li><b>n = 15</b> per le tensioni; E_{s}/E_{cm} = ${F(M.ne, 2)} per la formazione delle fessure e per ε_{sm}.</li><li><b>Soglia di fessurazione:</b> f_{ctm}/1,2 per le fessure, f_{ctm} per la curvatura.</li><li><b>Copriferro netto</b> misurato fino alla staffa: chi chiede il centro della barra deve scrivere 52 mm, non 35.</li></ul>
+<ul><li><b>Area delle barre</b> tolta dal calcestruzzo compresso, allo SLU. Senza toglierla M_{Rd} sale leggermente.</li><li><b>Modulo dell'acciaio:</b> 200000 MPa allo SLU, 210000 MPa in esercizio.</li><li><b>n = 15</b> per le tensioni; E_{s}/E_{cm} = ${F(M.ne, 2)} per la formazione delle fessure e per ε_{sm}.</li><li><b>Eccentricità minima dei pilastri:</b> tre casi separati, vale il peggiore. Chi la somma al momento scritto trova coefficienti più alti.</li><li><b>Momento con il taglio:</b> dipende dalla scelta fatta per ogni combinazione, momento massimo dell'elemento o sezione intermedia.</li><li><b>Soglia di fessurazione:</b> f_{ctm}/1,2 per le fessure, f_{ctm} per la curvatura.</li><li><b>Copriferro netto</b> misurato fino alla staffa: chi chiede il centro della barra deve scrivere 52 mm, non 35.</li></ul>
 <h3>Che cosa questo documento non copre</h3>
-<ul><li><b>In via di sviluppo, quindi non verificati dal programma:</b> torsione, snellezza ed effetti del secondo ordine, zone sismiche e gerarchia delle resistenze, confinamento con le staffe, strutture esistenti, precompressione.</li><li><b>«Progetta armatura»:</b> prova molte disposizioni di barre e ricontrolla ognuna con questi stessi conti.</li><li><b>Altre forme di sezione:</b> ipotesi e materiali sono gli stessi, cambia la geometria.</li><li><b>Altri materiali e ambienti:</b> cambiano i numeri di partenza, non i passaggi. Oltre C50/60 cambiano anche le deformazioni limite del calcestruzzo.</li></ul>
+<ul><li><b>In via di sviluppo, quindi non verificati dal programma:</b> torsione, snellezza e secondo ordine, verifiche di duttilità, confinamento con le staffe, zone sismiche, gerarchia delle resistenze, strutture esistenti, precompressione e pali.</li><li><b>«Progetta armatura»:</b> prova molte disposizioni di barre e ricontrolla ognuna con questi stessi conti.</li><li><b>Altre forme di sezione:</b> ipotesi e materiali sono gli stessi, cambia la geometria.</li><li><b>Altri materiali e ambienti:</b> cambiano i numeri di partenza, non i passaggi. Oltre C50/60 cambiano anche le deformazioni limite del calcestruzzo.</li></ul>
 <div class="box"><b>Avvertenza.</b>${NOTICE.map(([a, b]) => `<p><b>${a}.</b> ${b}</p>`).join('')}</div>
 <p>MConcrete è un progetto indipendente. NTC 2018: D.M. 17 gennaio 2018. Circolare: C.S.LL.PP. n. 7 del 21 gennaio 2019. I valori della UNI EN 1992-1-1 sono indicati dove le NTC rimandano a norme di comprovata validità.</p>`;
 
 const groups = [...new Set(cmp.rows.map((q) => q[0]))], err = (a, b) => Math.abs(a / b - 1) * 100, worst = Math.max(...cmp.rows.map((q) => err(q[2], q[3])));
 const s12 = `<h2 class="pg">12. Conti a mano e programma a confronto</h2>
-<p>La colonna «A mano» viene dalle formule di questo documento. La colonna «MConcrete» è il risultato del programma, versione ${V}, sugli stessi dati. Sono due calcoli scritti separatamente: quello a mano non usa il motore del programma. Lo scarto più grande sulle ${cmp.rows.length} grandezze è ${worst < 0.001 ? 'minore dello 0,001%' : `${F(worst, 3)}%`}.</p>
-${[[[groups[0], groups[1]], [groups[2], groups[3]]], [[groups[6]], [groups[4], groups[5]]]].map((pair) => `<div class="duo cmp">${pair.map((g) => `<div>${g.map((k) => `<h3>${k}</h3>${table(['Grandezza', 'A mano', 'MConcrete', ''], cmp.rows.filter((q) => q[0] === k).map((q) => [q[1], F(q[2], q[5]), F(q[3], q[5]), q[4]]))}`).join('')}</div>`).join('')}</div>`).join('')}
-<p>Il confronto è anche una prova automatica del progetto: se una versione futura cambia uno di questi numeri, la prova fallisce.</p>`;
+<p>La colonna «A mano» viene dalle formule di questo documento. La colonna «MConcrete» è il risultato del programma, versione ${V}, sugli stessi dati. Sono due calcoli scritti separatamente: quello a mano non usa il motore del programma. Lo scarto più grande sulle ${cmp.rows.length} grandezze è ${worst < 0.001 ? 'minore dello 0,001%' : `${F(worst, 3)}%`}. Il confronto è anche una prova automatica: se una versione futura cambia uno di questi numeri, la prova fallisce.</p>
+${[[[groups[0], groups[1]], [groups[2], groups[3]]], [[groups[6]], [groups[4], groups[5]]]].map((pair) => `<div class="duo cmp">${pair.map((g) => `<div>${g.map((k) => `<h3>${k}</h3>${table(['Grandezza', 'A mano', 'MConcrete', ''], cmp.rows.filter((q) => q[0] === k).map((q) => [q[1], F(q[2], q[5]), F(q[3], q[5]), q[4]]))}`).join('')}</div>`).join('')}</div>`).join('')}`;
 
 const css = `@page{size:A4;margin:14mm 16mm 16mm;@bottom-right{content:counter(page);font:9pt "Segoe UI";color:#666}@bottom-left{content:"MConcrete ${V} – Calcoli svolti";font:9pt "Segoe UI";color:#666}}
 *{box-sizing:border-box}body{margin:0;font:9.4pt/1.42 "Segoe UI",sans-serif;color:#1b1d20}h1{font:700 25pt/1.1 Bahnschrift,"Segoe UI";margin:0 0 4pt}.logo{display:block;height:40pt;margin:0 0 12pt}.lead{font-size:10.6pt}

@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Disegna l'icona del programma (icona.ico, icona.svg) e il logo con la scritta, senza strumenti esterni.
 // Uso: node launcher/icona.mjs [cartella]   (con la cartella scrive anche le icone in PNG, per guardarle)
 

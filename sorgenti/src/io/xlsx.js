@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Lettura e scrittura di file .xlsx senza librerie esterne.
 // La lettura e' a flusso: i fogli delle sollecitazioni di SAP2000 possono superare
 // il milione di righe e non entrerebbero in un'unica stringa.

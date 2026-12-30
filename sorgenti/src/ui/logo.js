@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Il logo di MConcrete: un pilastro visto dall'alto, con staffa e barre in sommita' e la M nei fianchi.
 // Solo disegno, su griglia 100x100: lo usano la finestra, l'icona, il manuale e la pagina GitHub.
 

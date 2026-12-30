@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Parte Elementi: taglio e staffe tratto per tratto. I valori attesi vengono dalle formule delle NTC 2018 scritte qui di
 // nuovo, par. 4.1.2.3.5.1 e 4.1.2.3.5.2, senza usare le funzioni del programma. Forze in N, lunghezze in mm.
 
@@ -142,7 +144,7 @@ test('«Inserisci le staffe»: diametro piu’ piccolo e passo piu’ largo che 
 test('barre longitudinali senza staffe: fessure a 45 gradi, all’appoggio uno sforzo pari al taglio', () => {
   const s = beam({ stirrups: { phi: 0 } }); for (const l of s.loads) l.Vy = 60;
   near(item(verify(s, 'ele'), 'as-end').limit, 60e3 / FYD / 100);
-  s.opts.shift = true; const f = verify(s, 'ele').loads[1].flex; near(Math.abs(f.act.Mx), 120e6 + 60e3 * 0.9 * 456);
+  for (const l of s.loads) l.mid = true; const f = verify(s, 'ele').loads[1].flex; near(Math.abs(f.act.Mx), 120e6 + 60e3 * 0.9 * 456);
   // dove le staffe servono ma mancano l'indicazione non si da'
   for (const l of s.loads) l.Vy = 210; assert.equal(item(verify(s, 'ele'), 'as-end'), undefined);
 });

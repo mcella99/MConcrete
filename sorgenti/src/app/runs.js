@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Staffe a tratti lungo una trave o un pilastro: estremo, centro, estremo. Il tratto centrale usa i dati di
 // s.stirrups; i due estremi stanno in s.stirrups.runs = { same, a, b }, con same = estremi uguali (vale a).
 // Senza runs le staffe sono le stesse su tutta la lunghezza. Lunghezze in mm.

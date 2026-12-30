@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Avviso di aggiornamento: chiede a GitHub le versioni pubblicate e mostra un riquadro con le novita'.
 // All'avvio e in silenzio: senza rete, o se GitHub non risponde, il programma va avanti come sempre.
 

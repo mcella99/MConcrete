@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Lettura dei file .slu di VcaSlu, un altro programma (Prof. P. Gelfi): serve a importare sezioni gia' scritte.
 // Il formato e' l'output di Write # di VB6: stringhe fra virgolette, booleani #TRUE#/#FALSE#.
 // Le lunghezze sono sempre in mm, le forze in kN, i momenti in kNm.

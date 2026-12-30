@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Descrizione della sezione cosi' come la vede chi usa il programma.
 // Lunghezze in mm, sollecitazioni in kN e kNm (convenzioni: N > 0 compressione,
 // Mx > 0 comprime il lembo superiore, My > 0 comprime il lembo destro).
@@ -6,7 +8,7 @@ import { makeConcrete, makeSteel, concreteClass, STEEL_GRADES } from '../engine/
 import { newRuns } from './runs.js';
 import { shapeContours, stackedTrapezoids, polygonProps, orientContours, shapeLabel, circle } from '../engine/geometry.js';
 
-export const FORMAT = 2;
+export const FORMAT = 3;
 
 /** Forme parametriche: [chiave, etichetta, simbolo]. */
 export const SHAPES = {
@@ -188,7 +190,7 @@ const BASE = {
   sel: 0,
   opts: {
     ref: 'baricentro', xN: 0, yN: 0, path: 'N', nMode: 'unico', nHom: 15, nP: 6, EsE: 210000, rh: 75, t0: 30, phiFrom: 'tab', phiC: null, eshC: null, env: 'ordinarie', kt: 0.4, cotMin: 1, cotMax: 2.5,
-    gammaQ: 1.5, onlyBars: false, tension: false, dg: 20, shift: false, details: true, net: true, crackNtc: true, plate: false, life: 50, coverTol: 10,
+    gammaQ: 1.5, onlyBars: false, tension: false, dg: 20, details: true, net: true, crackNtc: true, plate: false, life: 50, coverTol: 10,
   },
   member: {
     type: 'trave', len: null, cd: 'statico', base: false, zone: true, lp: 3000, cantilever: false, L0x: 0, L0y: 0, second: 'curvatura', phiEf: 0,
@@ -222,6 +224,9 @@ export function makeSection(over = {}) {
   if (!modes.includes(s.bars.mode)) s.bars.mode = modes[0];
   if (!s.loads.length) s.loads = [{ name: 'SLU 1', type: 'SLU', N: 0, Mx: 0, My: 0, Vy: 0, Vx: 0, T: 0 }];
   s.loads = s.loads.map((l) => ({ name: '', type: 'SLU', N: 0, Mx: 0, My: 0, Vy: 0, Vx: 0, T: 0, ...l }));
+  // fino alla 1.15.0 la traslazione del momento era una sola scelta per tutte le combinazioni
+  if (s.opts.shift) for (const l of s.loads) if (!isService(l)) l.mid = true;
+  delete s.opts.shift;
   s.sel = Math.min(Math.max(0, s.sel | 0), s.loads.length - 1);
   if (!Object.hasOwn(KINDS, s.kind)) s.kind = null;
   if (s.axis !== 'y') s.axis = 'x';

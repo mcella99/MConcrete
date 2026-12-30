@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Tabelle di sollecitazioni incollate o importate: riconosce le intestazioni, le unita' e i tipi di combinazione.
 // Le righe restituite sono sempre in kN e kNm. Senza unita' nella tabella valgono quelle in uso nel programma.
 
@@ -5,9 +7,12 @@ import { parseNum } from './format.js';
 import { UNIT, readUnit } from './units.js';
 
 export const LOAD_COLS = ['name', 'type', 'N', 'Mx', 'My', 'Vy', 'Vx', 'T'];
-const ACTIONS = ['N', 'Mx', 'My', 'Vy', 'Vx', 'T'], isMoment = (k) => k === 'Mx' || k === 'My' || k === 'T';
+const ACTIONS = ['N', 'Mx', 'My', 'Vy', 'Vx', 'T'], CAPS = ['Mxmax', 'Mymax'], isMoment = (k) => k === 'Mx' || k === 'My' || k === 'T' || CAPS.includes(k);
 /** Intestazioni per l'esportazione, con le unita' in uso. */
 export const loadHead = () => ['Nome', 'Tipo', ...ACTIONS.map((k) => `${k} [${isMoment(k) ? UNIT.m : UNIT.f}]`)];
+/** Colonne della parte Elementi: dove si trova il momento scritto e il suo tetto (vedi shiftedMoment in analysis.js). */
+export const midHead = () => ['Momento scritto', `Mx max [${UNIT.m}]`, `My max [${UNIT.m}]`];
+export const shownMid = (l) => [l.mid ? 'sezione intermedia' : 'massimo dell’elemento', ...CAPS.map((k) => (l.mid && l[k] > 0 ? l[k] / UNIT.kF : ''))];
 /** Sollecitazioni di una combinazione nelle unita' in uso. */
 export const shownLoads = (l) => ACTIONS.map((k) => l[k] / UNIT.kF);
 
@@ -50,6 +55,8 @@ function headerKey(t) {
   if (/^(t|mt|torsione|mtor)$/.test(k)) return 'T';
   if (/^(tipo|type|stato|statolimite)$/.test(k)) return 'type';
   if (/^(tratto|zona|posizione)$/.test(k)) return 'at';
+  if (k === 'momentoscritto') return 'mid';
+  if (/^m[xy]max$/.test(k)) return k === 'mxmax' ? 'Mxmax' : 'Mymax';
   if (/^(nome|name|comb|combinazione|combo|caso|condizione|descrizione)$/.test(k)) return 'name';
   return null;
 }
@@ -81,7 +88,8 @@ const cell = (k, v, o, unit = UNIT.kF) => {
   if (k === 'name') { o.name = String(v ?? '').slice(0, 60); return; }
   if (k === 'type') { const t = loadType(v); if (t) o.type = t; return; }
   if (k === 'at') { const t = runKey(v); if (t) o.at = t; return; }
-  const n = parseNum(v); if (Number.isFinite(n)) o[k] = n * unit;
+  if (k === 'mid') { if (/intermed/i.test(String(v ?? ''))) o.mid = true; return; }
+  const n = parseNum(v); if (Number.isFinite(n) && (!CAPS.includes(k) || n)) o[k] = CAPS.includes(k) ? Math.abs(n) * unit : n * unit;
 };
 
 /**
@@ -91,7 +99,7 @@ const cell = (k, v, o, unit = UNIT.kF) => {
 export function loadsFromTable(m, info = {}) {
   const h = findHeader(m);
   if (!h) return null;
-  const out = [], cols = h.map.map((k, i) => (ACTIONS.includes(k) ? i : -1)).filter((i) => i >= 0), unit = h.map.map((k, i) => (cols.includes(i) ? splitUnit(m[h.row][i]).unit : null));
+  const out = [], cols = h.map.map((k, i) => (ACTIONS.includes(k) || CAPS.includes(k) ? i : -1)).filter((i) => i >= 0), unit = h.map.map((k, i) => (cols.includes(i) ? splitUnit(m[h.row][i]).unit : null));
   // colonna senza unita' accanto ad altre che ce l'hanno: vale quella delle colonne simili, oppure la stessa forza con i metri
   const factor = h.map.map(() => null), of = (i) => { const like = unit.find((u, j) => u && isMoment(h.map[j]) === isMoment(h.map[i])), any = unit.find(Boolean); return (factor[i] ??= unit[i] ? unit[i].v : like ? like.v : any ? any.f : UNIT.kF); };
   for (const r of m.slice(h.row + 1)) {

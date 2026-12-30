@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Colonna dei dati: forma, armature, staffe, materiali, elemento, criteri di calcolo, cavi.
 
 import { h, rich } from './vdom.js';
@@ -266,7 +268,7 @@ function memberPanel(s, R) {
   return panel('member', 'Elemento', T[m.type] + (ele && m.len > 0 ? `, L ${fmt(m.len / 1000, 2)} m` : '') + (m.type === 'generica' || LOCK.seismic ? '' : ', ' + D[m.cd]),
     seg(m.type, [['trave', 'Trave'], ['pilastro', 'Pilastro'], ['generica', 'Solo sezione']], set('member.type'), { cls: 'fill', title: 'Tipo di elemento' }),
     ele ? row(col ? 'Altezza del pilastro' : beam ? 'Lunghezza della trave' : 'Lunghezza', num(m.len, mt('len'), { ...mm, min: 100, cls: ask('len', m.len) }), { sym: 'L', unit: 'm', key: 'len', title: `Lunghezza netta, fra i fili degli appoggi: su questa si distribuiscono le staffe.${beam ? ' È la stessa della freccia, nella parte SLE.' : ''}` }) : null,
-    h('p', { class: 'hint' }, { trave: 'Controlla i limiti normativi delle travi. La resistenza calcolata non cambia.', pilastro: 'Controlla i limiti normativi dei pilastri e applica l’eccentricità minima al momento sollecitante. La resistenza calcolata non cambia.', generica: 'Resistenza della sezione senza il controllo dei limiti normativi.' }[m.type]),
+    h('p', { class: 'hint' }, { trave: 'Controlla i limiti normativi delle travi. La resistenza calcolata non cambia.', pilastro: 'Controlla i limiti normativi dei pilastri e confronta i momenti scritti con l’eccentricità minima: vale il caso peggiore. La resistenza calcolata non cambia.', generica: 'Resistenza della sezione senza il controllo dei limiti normativi.' }[m.type]),
     LOCK.seismic ? null : row('Comportamento sismico', select(m.cd, [['statico', 'Non sismica'], ['ND', 'Non dissipativo'], ['B', 'Dissipativo, CD"B"'], ['A', 'Dissipativo, CD"A"']], set('member.cd'), { label: 'Comportamento sismico' }), { key: 'cd', title: 'Con il comportamento non dissipativo la resistenza delle combinazioni SLV è quella al limite elastico (par. 7.4.1).' }),
     seis && m.type !== 'generica' ? [
       beam ? check('Sezione in zona dissipativa', m.zone, set('member.zone'), { key: 'zo' }) : LOCK.ductility ? null : check('Sezione alla base del pilastro', m.base, set('member.base'), { key: 'ba', title: 'Alla base si verifica anche la duttilità in curvatura.' }),
@@ -353,7 +355,7 @@ function calcPanel(s) {
     envRow(o, 'Per il copriferro minimo'),
     part() !== 'ele' ? null : row('cot θ minima e massima', h('span', { class: 'two' }, num(o.cotMin, set('opts.cotMin'), { min: 1, max: 2.5, step: 0.1 }), num(o.cotMax, set('opts.cotMax'), { min: 1, max: 2.5, step: 0.1 })), { key: 'ct' }),
     row('Aggregato massimo', num(o.dg, set('opts.dg'), { min: 4, max: 60, step: 1, dec: 0 }), { sym: 'd_{g}', unit: 'mm', key: 'dg' }),
-    part() !== 'ele' ? null : check("Traslazione del momento per il taglio [4.1.30]", o.shift, set('opts.shift'), { key: 'sh', title: 'Aumenta il momento di V·a1, con a1 = 0,9·d·cot θ/2. Serve se i momenti scritti non sono già quelli del diagramma traslato.' }), check('Controlla i limiti normativi', o.details, set('opts.details'), { key: 'de', title: 'Armature minime e massime, interferro, copriferro, staffe, dimensioni. Non cambiano la resistenza calcolata: quelli non rispettati sono elencati a parte, con il paragrafo.' }),
+    part() !== 'ele' ? null : h('p', { class: 'hint', key: 'sh' }, 'Per l’aumento del momento dovuto al taglio [4.1.30] scegli in ogni combinazione, nella tabella in basso, se il momento è il massimo dell’elemento o di una sezione intermedia.'), check('Controlla i limiti normativi', o.details, set('opts.details'), { key: 'de', title: 'Armature minime e massime, interferro, copriferro, staffe, dimensioni. Non cambiano la resistenza calcolata: quelli non rispettati sono elencati a parte, con il paragrafo.' }),
     o.details ? [
       row('Vita nominale', select(String(o.life), [['50', '50 anni'], ['100', '100 anni']], (v) => set('opts.life')(+v)), { key: 'vn', title: 'Per il copriferro minimo: con 100 anni la Circolare chiede 10 mm in più' }),
       row('Tolleranza di posa', num(o.coverTol, set('opts.coverTol'), { min: 0, max: 20, step: 1, dec: 0 }), { unit: 'mm', key: 'tp', title: 'Si aggiunge al copriferro minimo: 10 mm o meno (Circolare 7/2019, C4.1.6.1.3)' }),

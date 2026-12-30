@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Analisi elastica della sezione ("metodo n") per gli stati limite di esercizio.
 // Calcestruzzo non reagente a trazione (o reagente, su richiesta), acciaio lineare.
 // La ricerca dell'asse neutro e' un Newton con ricerca di linea sull'energia
@@ -187,6 +189,42 @@ function tensionSpacing(bars, nx, ny, contours) {
   return max;
 }
 
+/**
+ * Come sopra, ma lungo la superficie di calcestruzzo teso (figura C4.1.11). Con l'asse neutro inclinato la barra vicina a
+ * quella di spigolo resta spesso fuori dall'area efficace, eppure la zona larga fra le due e' tesa. Si percorrono i lati
+ * rivolti al lembo teso (entro 60 gradi, come per il ricoprimento). Di ogni lato contano le barre entro 2,5 volte la distanza
+ * dal bordo, come hc,ef, e agli spigoli rientranti anche quelle appena oltre. Quelle che lungo il lato si coprono, una
+ * dietro l'altra, formano un gruppo: la distanza fra due gruppi vicini vale se almeno una delle loro barre e' nell'area
+ * efficace e la superficie a meta' e' tesa. depth = distanza dal bordo dell'asse della barra piu' vicina.
+ */
+function faceSpacing(bars, eff, depth, plane, nx, ny, contours) {
+  const lim = 2.5 * depth + 1e-6;
+  let max = 0;
+  const gap = (p, q, d, x, y) => { if (d > max && [...p, ...q].some((b) => eff.includes(b)) && plane[0] + plane[1] * x + plane[2] * y < 0) max = d; };
+  for (const c of contours) {
+    const side = c.map(([x, y], i) => { const [u, v] = c[(i + 1) % c.length], L = Math.hypot(u - x, v - y); return { x, y, L, tx: (u - x) / L, ty: (v - y) / L }; }).filter((e) => e.L > 0), m = side.length;
+    const tense = (e) => e.tx * ny - e.ty * nx > 0.5, inward = (e, f) => e.tx * f.ty - e.ty * f.tx < -1e-9, start = side.findIndex((e) => !tense(e));
+    let last = null;
+    for (let i = 1; i <= m; i++) {
+      const e = side[(start + i) % m];
+      if (!tense(e)) { last = null; continue; }
+      const lo = inward(side[(start + i - 1) % m], e) ? -lim : 0, hi = e.L + (inward(e, side[(start + i + 1) % m]) ? lim : 0);
+      const row = bars.map((b) => ({ b, t: (b.x - e.x) * e.tx + (b.y - e.y) * e.ty, d: (b.y - e.y) * e.tx - (b.x - e.x) * e.ty })).filter((q) => q.t >= lo && q.t <= hi && q.d > 0 && q.d <= lim).sort((p, q) => p.t - q.t);
+      if (!row.length) continue;
+      const groups = [];
+      for (const { b, t } of row) {
+        const g = groups[groups.length - 1], r = diameter(b) / 2;
+        if (g && t - r < g.end) { g.bars.push(b); g.to = t; g.end = Math.max(g.end, t + r); } else groups.push({ bars: [b], from: t, to: t, end: t + r });
+      }
+      const first = groups[0].bars;
+      if (last && !first.some((b) => last.includes(b))) gap(last, first, Math.min(...last.flatMap((p) => first.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))), e.x, e.y);
+      for (let k = 1; k < groups.length; k++) { const p = groups[k - 1], q = groups[k], t = Math.max(0, Math.min(e.L, (p.to + q.from) / 2)); gap(p.bars, q.bars, q.from - p.to, e.x + t * e.tx, e.y + t * e.ty); }
+      last = groups[groups.length - 1].bars;
+    }
+  }
+  return max;
+}
+
 /** Zona tesa verso il lembo indicato da (nx, ny) cambiato di segno: altezza h, asse neutro x, k2 e sezione tutta tesa. */
 function tensionZone(sec, el, side) {
   const nx = side * el.nx, ny = side * el.ny;
@@ -218,7 +256,8 @@ const diameter = (b) => b.d || Math.sqrt((4 * b.A) / Math.PI);
 /**
  * Ampiezza delle fessure: wk = 1,7 esm Dsm [4.1.14] con esm e Dsm secondo
  * C4.1.2.2.4.5 (Circolare 7/2019) / EN 1992-1-1 par. 7.3.4. Se le barre tese distano piu' di
- * 5 (c + fi/2), fra l'una e l'altra vale Dsm = 0,75 (h - x) [C4.1.10]. Con la sezione tutta tesa si
+ * 5 (c + fi/2), fra l'una e l'altra vale Dsm = 0,75 (h - x) [C4.1.10]; la distanza si misura sulla
+ * superficie tesa, anche con l'asse neutro inclinato. Con la sezione tutta tesa si
  * controllano separatamente i due lembi (figura C4.1.10 c) e si restituisce il peggiore. Il ricoprimento c
  * e' quello vero delle barre verso il lembo teso, salvo che sia dato in opt.cover.
  */
@@ -246,8 +285,9 @@ function crackSide(sec, el, opt, side) {
   const Aeff = polygonProps(clipContours(sec.contours, smin + hcef, -nx, -ny)).A;
   // diametro equivalente: somma(n f^2) / somma(n f)
   const phi = eff.reduce((s, b) => s + diameter(b) ** 2, 0) / eff.reduce((s, b) => s + diameter(b), 0);
-  const cover = opt.cover ?? Math.max(0, Math.min(...eff.map((b) => edgeDistance(b.x, b.y, sec.contours, [-nx, -ny]) - diameter(b) / 2)));
-  return { ...widthOf(z, opt, { sig: Math.max(...eff.map((b) => b.sig)), As: area(eff), Aeff, hcef, phi, cover, spacing: tensionSpacing(eff, nx, ny, sec.contours) }), strip: [smin + hcef, -nx, -ny] };
+  const edge = eff.map((b) => edgeDistance(b.x, b.y, sec.contours, [-nx, -ny])), cover = opt.cover ?? Math.max(0, Math.min(...eff.map((b, i) => edge[i] - diameter(b) / 2)));
+  const spacing = Math.max(tensionSpacing(eff, nx, ny, sec.contours), faceSpacing(list, eff, Math.min(...edge), el.plane, nx, ny, sec.contours));
+  return { ...widthOf(z, opt, { sig: Math.max(...eff.map((b) => b.sig)), As: area(eff), Aeff, hcef, phi, cover, spacing }), strip: [smin + hcef, -nx, -ny] };
 }
 
 /**

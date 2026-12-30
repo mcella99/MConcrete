@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Freccia della trave. I valori attesi vengono dalle formule della scienza delle costruzioni e dalla Circolare 7/2019
 // (C4.1.2.2.2) scritte qui di nuovo, senza usare le funzioni del programma. Lunghezze in mm, momenti in Nmm, carichi in N/mm (= kN/m).
 

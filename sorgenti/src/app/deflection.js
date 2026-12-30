@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Verifica a deformazione della trave (Circolare 7/2019, C4.1.2.2.2). Chi usa il programma scrive carico e vincoli in
 // s.member.defl, nella parte SLE; momenti, curvature e freccia si calcolano qui e in engine/deflection.js.
 

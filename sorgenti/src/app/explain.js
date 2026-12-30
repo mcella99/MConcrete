@@ -1,13 +1,15 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Spiegazione delle verifiche: formule con i numeri sostituiti, usate dal pannello dei risultati
 // e dalla relazione. I testi usano la notazione V_{Rd}, cm^{2} di format.js.
 
 import { barArea } from '../engine/materials.js';
 import { anchorageLength, GAMMA_RD } from '../engine/checks.js';
 import { LOAD_TYPES } from './model.js';
-import { fmt } from './format.js';
+import { fmt, ratioText } from './format.js';
 import { failureText, redistribution, dissipative } from './analysis.js';
 import { CONCRETE_WEIGHT, crackedLength, deflectionTodo, endsName, peakOf } from './deflection.js';
-import { UNIT, sM, fF, fS, tF, tM, tS, shownIn } from './units.js';
+import { UNIT, sF, sM, fF, fS, tF, tM, tS, shownIn } from './units.js';
 
 const cm = (v, d = 1) => `${fmt(v / 10, d)} cm`;
 const cm2 = (v, d = 2) => `${fmt(v / 100, d)} cm^{2}`;
@@ -55,8 +57,13 @@ export function blankText(R) {
 }
 /** Tratti della parte Elementi dove il solo calcestruzzo non basta e le staffe non ci sono ancora; fuori quelli che nessuna staffa salva. */
 export const lackTies = (R) => (R.part === 'ele' && R.element ? R.element.runs.filter((r) => r.missing && !r.stuck) : []);
+/** Esito di una combinazione o di tutta la parte: 'ok', 'bad' oppure 'look', cioe' tutto verificato tranne il lembo opposto. */
+export const outcome = (q) => (!q.ok ? 'bad' : q.look ? 'look' : 'ok');
+export const OUTCOME = { ok: 'verificata', look: 'da controllare', bad: 'non verificata' };
+/** Coefficiente da mostrare con quell'esito: quello del lembo opposto se e' da controllare. */
+export const shownRatio = (q) => (q.look ? q.look.ratio : q.ratio);
 /** Esito in una riga: prima la resistenza, poi i limiti normativi, che non la cambiano. */
-export const verdictText = (R) => (noLoads(R) ? 'nessuna sollecitazione' : noShear(R) ? 'manca il taglio' : `${onlySag(R) ? 'sola freccia, ' : ''}${R.ok ? 'verificata' : lackTies(R).length ? 'non verificata, servono le staffe' : 'non verificata'}, coefficiente ${fmt(R.ratio, 2)}${R.unmet && R.unmet.length ? '; ' + unmetText(R.unmet.length) : ''}`);
+export const verdictText = (R) => (noLoads(R) ? 'nessuna sollecitazione' : noShear(R) ? 'manca il taglio' : `${onlySag(R) ? 'sola freccia, ' : ''}${!R.ok && lackTies(R).length ? 'non verificata, servono le staffe' : OUTCOME[outcome(R)]}, coefficiente ${ratioText(shownRatio(R))}${R.unmet && R.unmet.length ? '; ' + unmetText(R.unmet.length) : ''}`);
 
 /** Angolo dell'asse neutro rispetto all'orizzontale, in gradi fra -90 e 90. */
 export function neutralAngle(st) {
@@ -75,6 +82,66 @@ export function noStateText(f) {
   return ['nessuna resistenza in questa direzione', 'Con questo sforzo normale la sezione non ha resistenza nella direzione del momento.'];
 }
 
+/** Vero se nella verifica f comanda il valore basso di quel momento, |M| - V·a1 (vedi designActions in analysis.js). */
+const isCut = (f, key) => !!(f && f.act && f.act.cut && f.act.cut.includes(key));
+/** Le due scelte per il momento scritto in una combinazione, nella parte Elementi: la prima e' quella di partenza. */
+export const MOMENT_AT = ['Momento massimo dell’elemento', 'Sezione intermedia'];
+/**
+ * Momento di verifica di ogni combinazione con il taglio, una riga per direzione: { L, key, M, V, q, cut, MEd }, in kN e kNm.
+ * q = conto dell'aumento (vedi shiftedMoment in analysis.js), null con il momento massimo dell'elemento; cut = nella deviata
+ * comanda il valore basso, |M| - V·a1.
+ */
+export const shiftRows = (R) => (R.part !== 'ele' ? [] : R.loads.flatMap((L) => (!L.moved ? [] : [['Mx', 'Vy'], ['My', 'Vx']].filter(([k, v]) => L.load[v] && !R.kind.off.includes(k)).map(([key, v]) => {
+  const M = Math.abs(L.load[key]), q = L.moved[key], cut = isCut(L.flex, key); return { L, key, M, V: Math.abs(L.load[v]), q, cut, MEd: cut ? Math.abs(L.flex.act[key]) / 1e6 : q ? q.MEd / 1e6 : M };
+}))));
+/**
+ * Avviso accanto all'esito e nella relazione: combinazioni con V diverso da zero in cui il momento non e' aumentato,
+ * perche' la scelta e' «Momento massimo dell'elemento». E' solo un testo: esito e coefficiente non cambiano. null = nessuna.
+ */
+export function unshiftedText(R) {
+  const l = [...new Set(shiftRows(R).filter((r) => !r.L.load.mid).map((r) => r.L))]; if (!l.length) return null;
+  const names = l.map(({ load, index }) => `«${load.name || `${load.type} ${index + 1}`}»`);
+  return `Momento non aumentato per il taglio in ${l.length > 3 ? `${l.length} combinazioni` : names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}` : names[0]}: M_{Ed} = |M|, senza V·a_{1}. È corretto se M è il massimo dell’elemento o è già traslato. Altrimenti scegli «Sezione intermedia»: il coefficiente può salire [4.1.30].`;
+}
+/** Scelta e conto del momento di verifica per una combinazione. */
+export function shiftLines(L, R) {
+  const rows = shiftRows(R).filter((r) => r.L === L), ax = (r) => r.key[1], metres = (v) => fmt(v / 1000, 3);
+  if (!rows.length) return [];
+  if (!L.load.mid) return [`${MOMENT_AT[0]}: ${rows.map((r) => `M_{Ed,${ax(r)}} = |M_{${ax(r)}}| = ${tM(r.M)}`).join(', ')}. Nella sezione del momento massimo il taglio non lo aumenta.`];
+  return [`${MOMENT_AT[1]}: al momento si aggiunge V·a_{1}.${R.kind.id === 'deviata' ? ' Si prova anche |M| − V·a_{1}, non sotto zero, e vale il più gravoso.' : ''}`, ...rows.flatMap(({ q, key, M, V, cut }) => {
+    const x = key[1], v = x === 'x' ? 'y' : 'x', out = [q.plain ? `a_{1} = 0,9·d = 0,9·${fmt(q.d / 10, 1)} = ${cm(q.a1)}. Senza staffe le NTC non danno una formula per a_{1}: si ricava dal par. 4.1.2.3.5.1, con fessure a 45° e nelle barre uno sforzo in più pari al taglio.` : `a_{1} = 0,9·d·cot θ/2 = 0,9·${fmt(q.d / 10, 1)}·${fmt(q.cot, 2)}/2 = ${cm(q.a1)} [4.1.30]`,
+      `${q.capped || cut ? '' : `M_{Ed,${x}} = `}|M_{${x}}| + V_{${v}}·a_{1} = ${sM(M)} + ${sF(V)}·${metres(q.a1)} = ${tM(M + q.add / 1e6)}`];
+    if (q.capped) out.push(`Non oltre il momento massimo dell’elemento: ${cut ? '' : `M_{Ed,${x}} = `}${tM(q.MEd / 1e6)}`);
+    if (q.low) out.push(`«M massimo» (${tM(q.cap / 1e6)}) è minore del momento scritto: non può essere il massimo dell’elemento e non è considerato.`);
+    return out;
+  })];
+}
+/** Nella deviata: conto del momento ridotto |M| - V·a1, quando e' piu' gravoso di quello aumentato. */
+export function cutLines(L) {
+  const a = L.flex && L.flex.act, keys = ['Mx', 'My'].filter((k) => isCut(L.flex, k)); if (!keys.length) return [];
+  const one = (k) => {
+    const q = L.moved[k], x = k[1], v = x === 'x' ? 'y' : 'x', M = sM(q.M / 1e6), add = sM(q.add / 1e6);
+    return a[k] ? `M_{${x}} = ${a[k] < 0 ? `−(${M} − ${add})` : `${M} − ${add}`} = ${tM(a[k] / 1e6)}` : `M_{${x}} = 0, perché V_{${v}}·a_{1} = ${add} supera |M_{${x}}| = ${M}`;
+  };
+  if (keys.length > 1) return [`Comandano i momenti ridotti: ${keys.map(one).join('; ')}. Sono più gravosi di quelli aumentati [4.1.30]`];
+  const k = keys[0], o = k === 'Mx' ? 'My' : 'Mx';
+  return [`Comanda il momento ridotto: ${one(k)}${a[k] ? ', perché' : ', e'} ${a[o] ? `con M_{${o[1]}} ` : ''}il momento più piccolo è più gravoso [4.1.30]`];
+}
+/** Conto del lembo opposto, quando V·a1 supera |M| (vedi oppositeSide in analysis.js). */
+export function backLines(L) {
+  const b = L.back; if (!b) return [];
+  const a = b.act, other = ['Mx', 'My'].filter((k) => !b.keys.includes(k) && (a[k] || isCut(b, k)));
+  return [...b.keys.map((k) => { const q = L.moved[k], x = k[1], v = x === 'x' ? 'y' : 'x'; return `Lembo opposto: V_{${v}}·a_{1} supera |M_{${x}}| e il diagramma traslato cambia segno: M_{${x}} = ${a[k] < 0 ? '−' : ''}(${sM(q.add / 1e6)} − ${sM(q.M / 1e6)}) = ${tM(a[k] / 1e6)} [4.1.30]`; }),
+    `Con ${[`N = ${kN(a.N)}`, ...other.map((k) => `M_{${k[1]}} = ${kNm(a[k])}${isCut(b, k) ? ' (ridotto)' : ''}`)].join(' e ')}: coefficiente ${ratioText(b.ratio)}, ${b.ratio > 1 + 1e-9 ? 'da controllare' : 'verificato'}.${b.tried > 1 ? ' Sono provate tutte le combinazioni dei momenti, questa è la più gravosa.' : ''}`];
+}
+/** Eccentricita' minima del pilastro, quando e' il caso peggiore. */
+export function minLines(L, s) {
+  const a = L.flex && L.flex.act; if (!a || a.note !== 'e min') return [];
+  const x = a.axis, l0 = s.member['L0' + x] || s.member.lp || 0;
+  return [`Eccentricità minima (par. 4.1.2.3.4.2): e_{${x}} = ${l0 > 0 ? `max(l_{0${x}}/200; 20 mm) = max(${fmt(l0, 0)}/200; 20) = ${fmt(a.e, 0)} mm` : `20 mm, perché l’altezza libera l_{0${x}} non è scritta`}; M_{Ed,${x}} = N_{Ed}·e_{${x}} = ${kNm(Math.abs(x === 'x' ? a.Mx : a.My))}`,
+    'Il programma prova i momenti scritti, (N·e_{x}; 0) e (0; N·e_{y}), senza sommarli: vale il coefficiente più alto.'];
+}
+
 function flexLines(q, s, R) {
   const L = R.loads[q.load], f = L.flex, out = [], a = f.act;
   if (!a) return out;
@@ -82,9 +149,8 @@ function flexLines(q, s, R) {
   const N = k.id === 'retta' && Math.abs(a.N) < 1 ? 'N_{Ed} = 0 (flessione retta)' : `N_{Ed} = ${kN(a.N)}`;
   out.push(biax ? `${N}, M_{Ed,x} = ${kNm(a.Mx)}, M_{Ed,y} = ${kNm(a.My)}` : `${N}, M_{Ed,${y ? 'y' : 'x'}} = ${kNm(y ? a.My : a.Mx)}`);
   if (a.note === '2° ordine') out.push('Il momento comprende gli effetti del secondo ordine.');
-  if (a.note === 'e min') out.push(`Eccentricità minima: max(h_{libera}/200; 20 mm) (par. 4.1.2.3.4.2).`);
+  if (a.note === 'e min') out.push(...minLines(L, s)); else out.push(...shiftLines(L, R), ...cutLines(L));
   if (L.torsion) out.push(`N ridotto di ${kN(L.torsion.Al * L.mat.steel.fyd)} per l'armatura longitudinale impegnata dalla torsione.`);
-  if (s.opts.shift) out.push('Momento aumentato di V·a_{1}, con a_{1} = 0,9·d·cot θ/2 [4.1.30]; senza staffe a_{1} = 0,9·d.');
   if (f.unstable) { out.push("L'elemento è instabile: il momento del secondo ordine cresce più della resistenza."); return out; }
   if (f.outOfAxial) { out.push(OVER); return out; }
   const st = f.state;
@@ -101,9 +167,13 @@ function flexLines(q, s, R) {
   }
   if (f.pureAxial) out.push(`N_{Rd} = ${kN(f.NR ?? 0)}, N_{Ed}/N_{Rd} = ${fmt(f.ratio, 3)}`);
   else if (s.opts.path === 'e') out.push(`A eccentricità costante: N_{Rd} = ${kN(f.NR)}, M_{Rd} = ${kNm(f.MR)}, E_{d}/R_{d} = ${fmt(f.ratio, 3)}`);
-  else if (f.MR) out.push(biax
-    ? `M_{Rd,x} = ${kNm(f.MRx)}, M_{Rd,y} = ${kNm(f.MRy)}, ρ_{M} = |M_{Ed}|/|M_{Rd}| = ${fmt(f.ratio, 3)}`
-    : `M_{Rd} = ${kNm(f.MRx || f.MRy)}, M_{Ed}/M_{Rd} = ${fmt(f.ratio, 3)}`);
+  else if (f.MR) {
+    const rM = f.byN ? Math.hypot(a.Mx, a.My) / f.MR : f.ratio;
+    out.push(biax
+      ? `M_{Rd,x} = ${kNm(f.MRx)}, M_{Rd,y} = ${kNm(f.MRy)}, ρ_{M} = |M_{Ed}|/|M_{Rd}| = ${fmt(rM, 3)}`
+      : `M_{Rd${Math.abs(a.My) > Math.abs(a.Mx) ? ',y' : R.kind.axis === 'x' && a.note === 'e min' ? ',x' : ''}} = ${kNm(f.MRx || f.MRy)}, M_{Ed}/M_{Rd} = ${fmt(rM, 3)}`);
+    if (f.byN) out.push(`N_{Rd} = ${kN(L.sec.axialLimits().Nmax)}, N_{Ed}/N_{Rd} = ${fmt(f.axial, 3)}: è più alto del rapporto fra i momenti, quindi vale questo.`);
+  }
   return out;
 }
 
@@ -128,11 +198,11 @@ export function shearLines(h, s, mat) {
 }
 
 /** Taglio in due passi: prima il solo calcestruzzo, che dice se le staffe servono; poi, se ci sono, il traliccio. */
-function shearStory(h, s, mat) {
-  const V = Math.abs(h.V), a1 = `a_{1} = ${h.plain ? '0,9·d' : '0,9·d·cot θ/2'} = ${cm(h.plain ? 0.9 * h.d : 0.45 * h.d * h.cot)}`, out = [`V_{Ed} = ${kN(V)}`, 'Passo 1, solo calcestruzzo [4.1.23].', ...shearLines({ ...h, ...h.bare, plain: true }, s, mat)];
+function shearStory(h, s, mat, L) {
+  const V = Math.abs(h.V), a1 = `a_{1} = ${h.plain ? '0,9·d' : '0,9·d·cot θ/2'} = ${cm(h.plain ? 0.9 * h.d : 0.45 * h.d * h.cot)}`, mid = !!(L && L.load.mid), out = [`V_{Ed} = ${kN(V)}`, 'Passo 1, solo calcestruzzo [4.1.23].', ...shearLines({ ...h, ...h.bare, plain: true }, s, mat)];
   out.push(h.needs ? `V_{Ed} > V_{Rd,cls} = ${kN(h.bare.VRd)}: servono le staffe.` : 'V_{Ed} ≤ V_{Rd,cls}: per la resistenza le staffe non servono. Quelle minime delle NTC sono fra i limiti normativi.');
   if (!h.plain) out.push('Passo 2, con le staffe.', ...shearLines(h, s, mat));
-  if (!(h.plain && h.needs)) out.push(`Le barre longitudinali portano anche lo sforzo dovuto al taglio${h.plain ? ', con fessure a 45° (par. 4.1.2.3.5.1)' : ''}: ${s.opts.shift ? 'il momento è già traslato' : 'il diagramma dei momenti va traslato'} di ${a1}${h.plain ? '' : ' [4.1.30]'}.`);
+  if (!(h.plain && h.needs)) out.push(`Le barre longitudinali portano anche lo sforzo dovuto al taglio${h.plain ? ', con fessure a 45° (par. 4.1.2.3.5.1)' : ''}: nelle sezioni intermedie il diagramma dei momenti va traslato di ${a1}${h.plain ? ', ricavato da quello sforzo' : ' [4.1.30]'}. ${mid ? 'Questa combinazione è in una sezione intermedia e il suo momento è aumentato.' : 'Questa combinazione ha il momento massimo dell’elemento, che non si aumenta.'}`);
   return out;
 }
 
@@ -175,6 +245,7 @@ function serviceLines(q, s, R) {
       out.push(`Con k_{t} = ${fmt(k.kt, 1)}: ε_{sm} = [σ_{s} − k_{t}·f_{ctm}·(1 + α_{e}·ρ_{eff})/ρ_{eff}]/E_{s} ≥ 0,6·σ_{s}/E_{s} = ${mille(w.esm)}, α_{e} = ${ntc ? `E_{s}/E_{cm} = ${fmt(s.opts.EsE / c.Ecm, 2)}` : `n = ${fmt(k.n, k.n % 1 ? 2 : 0)}`}`);
       out.push(`s_{r,max} = 3,4·c + 0,425·k_{1}·k_{2}·φ/ρ_{eff}${w.wide ? '' : ` = ${fmt(w.srmax, 0)} mm`}, c = ${fmt(w.cover, Math.abs(w.cover - Math.round(w.cover)) < 0.05 ? 0 : 1)} mm, k_{2} = ${fmt(w.k2, 2)}`);
       if (w.wide) out.push(`Barre tese distanti ${cm(w.spacing)}, più di 5·(c + φ/2) = ${cm(w.reach)}: fra l’una e l’altra s_{r,max} = 1,7·0,75·(h − x) = ${fmt(w.srmax, 0)} mm [C4.1.10]`);
+      if (w.wide && !w.ring && Math.min(Math.abs(k.el.nx), Math.abs(k.el.ny)) > 1e-3) out.push('Con l’asse neutro inclinato contano i lati rivolti al lembo teso entro 60°. È un’interpretazione, perché la Circolare non ha una figura per questo caso: quando un lato entra nella regola l’apertura può salire di colpo.');
       out.push(`w_{k} = ε_{sm}·s_{r,max} = ${fmt(w.wk, 3)} mm`);
     }
   }
@@ -266,12 +337,13 @@ function deflectionLines(q, s, R) {
     `Limite: L/250 = ${fmt(D.span / 10, 0)} cm/250 = ${mm(D.limit)}${sbalzo ? `, con L pari ${d.twice ? 'al doppio dello sbalzo' : 'allo sbalzo'}` : ''}`];
 }
 
-/** Righe di spiegazione di una voce di verifica. */
-export function explain(q, s, R) {
-  let out = [];
+/** Righe di spiegazione di una voce di verifica. Contano i dati con cui e' stato fatto il calcolo, senza le voci chiuse. */
+export function explain(q, given, R) {
+  const s = R.section || given; let out = [];
   if (q.id === 'flex') out = flexLines(q, s, R);
+  else if (q.id === 'back') out = [...backLines(R.loads[q.load]), q.ok ? '' : 'Se l’elemento prosegue oltre questa sezione, qui la flessione non è verificata: servono più barre su quel lembo, oppure una cot θ massima più bassa nei «Criteri di calcolo». A un appoggio di estremità il conto può essere troppo severo.'];
   else if (q.id === 'nu') out = [`ν_{d} = N_{Ed}/(A_{c}·f_{cd}) = ${kN(R.loads[q.load].load.N * 1e3)}/(${cm2(R.props.A, 0)}·${mpa(R.mat.concrete.fcd)}) = ${fmt(q.value, 3)}`, 'Vale per tutte le combinazioni sismiche (Circolare 7/2019, C7.4.4).'];
-  else if (q.h) out = shearStory(q.h, s, R.loads[q.load].mat || R.mat);
+  else if (q.h) out = shearStory(q.h, s, R.loads[q.load].mat || R.mat, R.loads[q.load]);
   else if (q.id.startsWith('tors')) out = torsionLines(q, s, R);
   else if (q.group === 'stress' || q.group === 'crack') out = serviceLines(q, s, R);
   else if (q.group === 'defl') out = deflectionLines(q, s, R);

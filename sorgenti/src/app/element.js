@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Trave o pilastro con le sue staffe: che cosa succede in ogni tratto. Resistenza a taglio e limiti normativi restano
 // separati anche qui: del passo piu' largo si danno i due valori, quello che basta alla resistenza e quello della norma.
 
@@ -8,7 +10,7 @@ import { spans, onRun } from './runs.js';
 
 const DIRS = ['y', 'x'];
 /** Passi che si usano in cantiere [mm]. */
-const PITCHES = [50, 75, 100, 125, 150, 200, 250, 300];
+export const PITCHES = [50, 75, 100, 125, 150, 200, 250, 300];
 
 /**
  * Passo piu' largo di un tratto che porta il taglio delle sue combinazioni: { sV, stuck }. sV = Infinity se le staffe non

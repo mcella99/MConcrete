@@ -4,7 +4,6 @@
  "info": {
   "title": "",
   "author": "",
-  "client": "",
   "notes": ""
  },
  "units": "cm",
@@ -197,7 +196,6 @@
     "onlyBars": false,
     "tension": false,
     "dg": 20,
-    "shift": false,
     "details": true,
     "net": true,
     "crackNtc": true,

@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Analisi completa della sezione: confronto con gli esempi della guida di VcaSlu e con calcoli a mano.
 // VcaSlu lavora con l'area lorda del calcestruzzo: per i suoi esempi serve net: false.
 import test from 'node:test';

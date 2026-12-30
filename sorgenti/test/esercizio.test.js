@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Parte «Sezione SLE»: tensioni, fessurazione nei tre passi e curvatura della sezione. I valori di confronto vengono da
 // tre fogli di calcolo di un corso universitario di Tecnica delle costruzioni e da conti a mano.
 import test from 'node:test';

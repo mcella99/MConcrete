@@ -1,8 +1,11 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Parte «SLE»: tensioni, fessurazione e deformazione della sezione nelle combinazioni di esercizio.
 // Qui stanno i calcoli; il risultato completo di una sezione lo compone analyzeService (analysis.js).
 
 import { creepCoefficient, creepByStrength, shrinkageStrain } from '../engine/materials.js';
 import { elasticAnalysis, crackWidth } from '../engine/elastic.js';
+import { edgeDistance } from '../engine/geometry.js';
 import { tensionShare, serviceCurvature } from '../engine/curvature.js';
 import { CRACK_LIMITS, CRACK_LIMITS_SENSITIVE } from '../engine/checks.js';
 import { isService } from './model.js';
@@ -96,6 +99,35 @@ export function serviceItems(s, m, load, st = null) {
   // il disegno mostra il calcolo piu' gravoso in assoluto; per le fessure conta quello con l'apertura maggiore
   const crack = stages.reduce((b, k) => (k.crack && (!b || k.crack.wk > b.wk) ? k.crack : b), null);
   return { el: main.el, crack, stages, items: [...best.values()].map((q) => q.item) };
+}
+
+/**
+ * Limite noto delle fessure con l'asse neutro inclinato. Dove lo spessore non supera 3,5 volte la distanza dell'asse delle barre
+ * dal bordo, una barra sfalsata della faccia opposta divide in due la distanza fra due barre tese (vedi faceSpacing) e la
+ * [C4.1.10] non si applica. Qui si riconosce il caso guardando le sole barre della faccia: restituisce la distanza che manca
+ * [mm], 0 se non succede. L'apertura non cambia: serve all'avviso.
+ */
+export function hiddenGap(m, { crack: w, el }) {
+  if (!w || !w.cracked || w.wide || w.ring || !w.strip || 1.7 * 0.75 * w.tail <= w.srmax * (1 + 1e-9)) return 0;
+  const [top, mx, my] = w.strip, nx = -mx, ny = -my, { bars, contours } = m.def, [p0, px, py] = el.plane; let max = 0;
+  if (Math.min(Math.abs(nx), Math.abs(ny)) < 1e-3) return 0;
+  const from = (b) => b.x * nx + b.y * ny, first = Math.min(...bars.map(from)), near = bars.filter((b) => from(b) <= Math.max(top, first) + 1e-6), depth = Math.min(...near.map((b) => edgeDistance(b.x, b.y, contours, [mx, my]))), lim = 2.5 * depth + 1e-6;
+  const loops = contours.map((c) => c.map(([x, y], i) => { const [u, v] = c[(i + 1) % c.length], L = Math.hypot(u - x, v - y); return { x, y, L, tx: (u - x) / L, ty: (v - y) / L }; }).filter((e) => e.L > 0)), sides = loops.flat();
+  const at = (e, b) => ({ b, t: (b.x - e.x) * e.tx + (b.y - e.y) * e.ty, d: (b.y - e.y) * e.tx - (b.x - e.x) * e.ty }), on = (e, q) => q.t >= -lim && q.t <= e.L + lim && q.d > 0;
+  // barre della faccia e, senza quelle piu' vicine alla faccia opposta
+  const rowOf = (e) => {
+    if (e.tx * ny - e.ty * nx <= 0.5) return [];
+    const back = sides.filter((f) => e.tx * f.tx + e.ty * f.ty < -0.5);
+    return bars.map((b) => at(e, b)).filter((q) => on(e, q) && q.d <= lim && !back.some((f) => { const o = at(f, q.b); return on(f, o) && o.d < q.d - 1e-6; })).sort((p, q) => p.t - q.t);
+  };
+  const gap = (p, q, d, x, y) => { if (d > max && (near.includes(p) || near.includes(q)) && p0 + px * x + py * y < 0) max = d; };
+  for (const loop of loops) loop.forEach((e, i) => {
+    const row = rowOf(e), f = loop[(i + 1) % loop.length], next = e.tx * f.ty - e.ty * f.tx < -1e-9 ? rowOf(f) : [];
+    for (let k = 1; k < row.length; k++) { const p = row[k - 1], q = row[k], t = Math.max(0, Math.min(e.L, (p.t + q.t) / 2)); gap(p.b, q.b, q.t - p.t, e.x + t * e.tx, e.y + t * e.ty); }
+    // spigolo rientrante: dall'ultima barra di una faccia alla prima dell'altra
+    if (row.length && next.length && !next.some((q) => row.some((p) => p.b === q.b))) { const p = row[row.length - 1].b, q = next[0].b; gap(p, q, Math.hypot(q.x - p.x, q.y - p.y), f.x, f.y); }
+  });
+  return max > w.reach && max > w.spacing ? max : 0;
 }
 
 /** Coefficiente massimo delle verifiche di esercizio, per il progetto automatico. */

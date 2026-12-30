@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Area centrale: disegno della sezione, domini, momento-curvatura, caratteristiche.
 
 import { h, rich, render } from './vdom.js';
@@ -15,10 +17,10 @@ import { toFreeBars } from '../app/rebar.js';
 import { sectionContours, kindOf, makeSection, defaultShape, SHAPES } from '../app/model.js';
 import { buildModel } from '../app/analysis.js';
 import { BAR_DIAMETERS } from '../engine/materials.js';
-import { deflectionAsk, neutralAngle, noStateText } from '../app/explain.js';
+import { deflectionAsk, neutralAngle, noStateText, OUTCOME } from '../app/explain.js';
 import { canDeflect, deflectionRows, endsName } from '../app/deflection.js';
 import { LOCK, SOON, isShut, loadsOf, partOf } from '../app/scope.js';
-import { fmt, sig } from '../app/format.js';
+import { fmt, ratioText, sig } from '../app/format.js';
 import { UNIT, decF, tF, tS } from '../app/units.js';
 
 export const V = { w: 800, h: 420, hover: null, table: false, edit: false, tool: 'move', phi: 16, scene: null, drag: null, yaw: -0.6, pitch: 0.42, zoom: 1, vertex: null, cam: null, over: null, run: null, dir: null };
@@ -59,12 +61,14 @@ export const tabNow = () => { const t = S.prefs[tabKey()]; return tabs().some(([
 
 /**
  * Asse dei grafici (which = 'axisNM' o 'axisK', momento-curvatura): nelle verifiche rette e' quello del momento, finche' non se ne sceglie
- * un altro per questa sezione; nella deviata vale la preferenza.
+ * un altro per questa sezione; nella deviata vale la preferenza. Se nella combinazione scelta comanda l'eccentricita' minima
+ * sull'altro asse, il dominio N-M si apre su quello.
  */
+export const minAxis = (L) => (L && L.flex && L.flex.act && L.flex.act.note === 'e min' ? L.flex.act.axis : null);
 const axisKey = (s) => { const k = kindOf(s); return k.id === 'deviata' ? null : `${s.id}|${k.id}|${k.axis}`; };
 export function axisOf(s, which) {
   const key = axisKey(s);
-  return !key ? S.prefs[which] : V.axis && V.axis.key === key && V.axis[which] ? V.axis[which] : kindOf(s).axis;
+  return !key ? S.prefs[which] : V.axis && V.axis.key === key && V.axis[which] ? V.axis[which] : (which === 'axisNM' && minAxis(selected())) || kindOf(s).axis;
 }
 function setAxis(s, which, v) {
   const key = axisKey(s);
@@ -167,7 +171,7 @@ const spanName = (s, g) => runNames(s)[g.side];
 function runTip(e, s, R, g) {
   const r = g.run, rows = [[spanName(s, g), `${fmt((g.z1 - g.z0) / 1000, 2)} m`, 'h'], ['Staffe', tiesText(r) + (g.n ? `, ${g.n} in tutto` : '')]];
   for (const d of ['y', 'x']) { const u = r.use[d]; if (u && (u.h.V !== 0 || (!r.act.length && d === shearDirs(R)[0]))) rows.push([`V_{Ed,${d}}`, u.h.V ? tF(Math.abs(u.h.V) / kN) : 'non scritto'], [`V_{Rd,${d}}`, tF(u.h.VRd / kN)]); }
-  if (r.act.length) rows.push(['Coefficiente', fmt(r.ratio, 2), r.ok ? '' : 'c']);
+  if (r.act.length) rows.push(['Coefficiente', ratioText(r.ratio), r.ok ? '' : 'c']);
   if (r.unmet.length) rows.push([r.unmet.length === 1 ? '1 limite non rispettato' : `${r.unmet.length} limiti non rispettati`, null, 'c']);
   tip(e, rows, lines);
 }
@@ -255,10 +259,10 @@ function NMView(s, R, C) {
     const near = nearest(q.pts, V.hover[0], V.hover[1]), e = { clientX: V.hover[2], clientY: V.hover[3] };
     if (near) loadTip(e, near.l); else { const N = q.f.inv(V.hover[0], 0)[0], m = momentsAt(q.main, N); tip(e, m ? [['N', `${sig(N, 4)} ${UNIT.f}`, 'h'], ['M_{Rd}^{+}', `${sig(m.hi)} ${UNIT.m}`], ['M_{Rd}^{−}', `${sig(m.lo)} ${UNIT.m}`]] : null, lines); }
   }
-  return [q.node, legend([['line', 'Dominio di resistenza'], q.cut && ['cut', retta ? 'Flessione retta: conta solo N = 0' : 'Momenti resistenti a N della combinazione'], q.extra && ['dash', q.extra.label], q.pts.length && ['ok', 'Verificata'], q.pts.some((p) => !p.l.flex.ok) && ['bad', 'Non verificata'], q.pts.some((p) => p.l.flex.act && axis !== 'd' && Math.abs(axis === 'x' ? p.l.flex.act.My : p.l.flex.act.Mx) > 0.02 * Math.hypot(p.l.flex.act.Mx, p.l.flex.act.My)) && ['hol', 'Flessione deviata: punto proiettato']])];
+  return [q.node, legend([['line', 'Dominio di resistenza'], q.cut && ['cut', retta ? 'Flessione retta: conta solo N = 0' : 'Momenti resistenti a N della combinazione'], q.extra && ['dash', q.extra.label], q.pts.some((p) => !p.l.look) && ['ok', 'Verificata'], q.pts.some((p) => p.l.look) && ['look', 'Da controllare: lembo opposto'], q.pts.some((p) => !p.l.flex.ok) && ['bad', 'Non verificata'], q.pts.some((p) => p.l.flex.act && axis !== 'd' && Math.abs(axis === 'x' ? p.l.flex.act.My : p.l.flex.act.Mx) > 0.02 * Math.hypot(p.l.flex.act.Mx, p.l.flex.act.My)) && ['hol', R.kind.id === 'deviata' ? 'Flessione deviata: punto proiettato' : 'Comanda l’eccentricità minima sull’altro asse']])];
 }
 function loadTip(e, l) {
-  const a = l.flex.act || {}; tip(e, [[loadName(l.load, l.index), l.flex.ok ? 'verificata' : 'non verificata', 'h'], ['N', `${sig((a.N ?? l.load.N * kN) / UNIT.F, 4)} ${UNIT.f}`], ['M_{x}', `${sig((a.Mx ?? 0) / UNIT.M)} ${UNIT.m}`], ['M_{y}', `${sig((a.My ?? 0) / UNIT.M)} ${UNIT.m}`], ['Coefficiente', fmt(l.flex.ratio, 3)]], lines);
+  const a = l.flex.act || {}; tip(e, [[loadName(l.load, l.index), l.look ? OUTCOME.look : l.flex.ok ? 'verificata' : 'non verificata', 'h'], ['N', `${sig((a.N ?? l.load.N * kN) / UNIT.F, 4)} ${UNIT.f}`], ['M_{x}', `${sig((a.Mx ?? 0) / UNIT.M)} ${UNIT.m}`], ['M_{y}', `${sig((a.My ?? 0) / UNIT.M)} ${UNIT.m}`], ['Coefficiente', fmt(l.flex.ratio, 3)], ...(l.back && l.back.ratio > l.flex.ratio ? [['Lembo opposto', fmt(l.back.ratio, 3)]] : [])], lines);
 }
 
 function MMView(s, R, C) {

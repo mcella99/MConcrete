@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Numeri in formato italiano e piccolo linguaggio per i simboli (V_{Rd}, cm^{2}).
 
 const NNBSP = '\u202f', MINUS = '\u2212';
@@ -12,6 +14,19 @@ export function fmt(v, d = 2) {
   s = f ? i + ',' + f : i;
   return neg ? MINUS + s : s;
 }
+
+/**
+ * Coefficiente di sfruttamento, l'unico modo di scriverlo a due decimali: se cosi' si leggerebbe 1,00 ma non vale 1 i
+ * decimali diventano tre (0,998 e 1,004), altrimenti non si capirebbe se la verifica e' soddisfatta.
+ */
+export function ratioText(v) {
+  if (!Number.isFinite(v)) return fmt(v);
+  if (v > 99) return '> 99';
+  const s = fmt(v, 2);
+  return s === '1,00' && Math.abs(v - 1) > 1e-6 ? fmt(v, 3) : s;
+}
+/** Due coefficienti a confronto nella stessa frase: tre decimali se con due si leggerebbero uguali. */
+export const ratioPair = (a, b) => { const q = [a, b].map(ratioText); return q[0] === q[1] ? [a, b].map((v) => fmt(v, 3)) : q; };
 
 /** Cifre significative: 0,0123 - 1,23 - 12,3 - 123 - 1234. */
 export function sig(v, n = 3) {

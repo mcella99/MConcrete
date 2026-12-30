@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Finestra principale: barra in alto, schede delle sezioni, disposizione e scorciatoie.
 
 import { WORD_W, mark, word } from './logo.js';
@@ -33,10 +35,10 @@ const logo = () => h('div', { class: 'logo', role: 'img', 'aria-label': 'MConcre
 const BLANK = { label: 'Sezione vuota', hint: 'Misure, armature e sollecitazioni le scrivi tu' };
 const newMenu = (e) => menu(e.currentTarget, [{ sep: true, label: 'Nuovo progetto' }, { ...BLANK, on: () => newFile() }, { sep: true, label: 'Oppure da un modello già compilato' }, ...TEMPLATES.map((t) => ({ label: t.label, hint: t.hint, on: () => newFile([t.make()]) }))]);
 const exMenu = (e) => menu(e.currentTarget, [{ sep: true, label: 'Aggiungi al progetto un esempio' }, ...EXAMPLES.map((t) => ({ label: t.label, hint: t.hint, on: () => { addSection(t.make()); if (t.part) setPart(t.part); } }))]);
-const expMenu = (e) => menu(e.currentTarget, [{ label: 'Relazione delle verifiche (stampa, PDF)', on: openReport }, { label: 'Disegno della sezione in DXF', on: exportDxf }, { label: 'Verifiche e combinazioni in Excel', on: () => exportLoads('xlsx') }, { label: 'Combinazioni in CSV', on: () => exportLoads('csv') }, { sep: true }, { label: 'Salva una copia del progetto…', on: () => saveFile(true) }]);
+const expMenu = (e) => menu(e.currentTarget, [{ label: 'Relazione: riepilogo di confronto (stampa, PDF)', on: openReport }, { label: 'Disegno della sezione in DXF', on: exportDxf }, { label: 'Verifiche e combinazioni in Excel', on: () => exportLoads('xlsx') }, { label: 'Combinazioni in CSV', on: () => exportLoads('csv') }, { sep: true }, { label: 'Salva una copia del progetto…', on: () => saveFile(true) }]);
 
-const stateOf = (R) => (notReady(R) || noLoads(R) || noShear(R) ? 'none' : !R.ok ? 'bad' : R.unmet && R.unmet.length ? 'warn' : 'ok');
-const dot = (st) => h('span', { class: 'dot ' + st, 'aria-hidden': 'true' }, st === 'ok' ? icon('check', 10) : st === 'bad' ? icon('close', 10) : st === 'warn' ? '!' : null);
+const stateOf = (R) => (notReady(R) || noLoads(R) || noShear(R) ? 'none' : !R.ok ? 'bad' : R.look ? 'look' : R.unmet && R.unmet.length ? 'warn' : 'ok');
+const dot = (st) => h('span', { class: 'dot ' + st, 'aria-hidden': 'true' }, st === 'ok' ? icon('check', 10) : st === 'bad' ? icon('close', 10) : st === 'warn' ? '!' : st === 'look' ? '?' : null);
 
 /** Le tre parti del programma. La sezione e' la stessa in tutte: qui si sceglie che cosa si studia. */
 function Parts() {
@@ -73,7 +75,7 @@ function Top() {
     h('div', { class: 'acts end' }, btn('', undo, { icon: 'undo', quiet: true, title: 'Annulla (Ctrl+Z)', disabled: !S.past.length }), btn('', redo, { icon: 'redo', quiet: true, title: 'Ripeti (Ctrl+Y)', disabled: !S.future.length }),
       seg(S.p.units, [['cm', 'cm'], ['mm', 'mm']], (v) => { update((_, p) => { p.units = v; }); redraw(true); }, { title: 'Unità delle lunghezze' }),
       seg(UNIT.id, FORCES, setForcesUnit, { title: 'Unità di forze, momenti e tensioni' }),
-      btn('', () => setPrefs((p) => { p.theme = dark ? 'light' : 'dark'; }), { icon: dark ? 'sun' : 'moon', quiet: true, title: dark ? 'Tema chiaro' : 'Tema scuro' }), btn('', openHelp, { icon: 'help', quiet: true, title: 'Convenzioni e scorciatoie' }), btn('Relazione', openReport, { icon: 'report', title: 'Relazione delle verifiche (Ctrl+P)', cls: 'rel' })));
+      btn('', () => setPrefs((p) => { p.theme = dark ? 'light' : 'dark'; }), { icon: dark ? 'sun' : 'moon', quiet: true, title: dark ? 'Tema chiaro' : 'Tema scuro' }), btn('', openHelp, { icon: 'help', quiet: true, title: 'Convenzioni e scorciatoie' }), btn('Relazione', openReport, { icon: 'report', title: 'Riepilogo di confronto (Ctrl+P)', cls: 'rel' })));
 }
 
 function view(force) {

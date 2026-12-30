@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Apri, salva, importa ed esporta. Tutto resta sul computer: nessun dato esce dal programma.
 
 import { render } from './vdom.js';
@@ -7,7 +9,7 @@ import { toast, pick, menu } from './controls.js';
 import { parseProject, serializeProject, sectionFromSlu, newProject } from '../app/project.js';
 import { parseDxf, writeDxf } from '../io/dxf.js';
 import { openXlsx, writeXlsx } from '../io/xlsx.js';
-import { splitTable, loadsFromTable, loadsFromCells, unknownHeader, HEADER_HELP, loadHead, shownLoads } from '../app/loadtable.js';
+import { splitTable, loadsFromTable, loadsFromCells, unknownHeader, HEADER_HELP, loadHead, shownLoads, midHead, shownMid } from '../app/loadtable.js';
 import { LOAD_TYPES, usedLoads, isService } from '../app/model.js';
 import { tiesText } from './beam.js';
 import { mergeLoads } from './loads.js';
@@ -20,7 +22,7 @@ import { hasRuns, runChoices, runsOf } from '../app/runs.js';
 import { V, sceneNode, selected, ultimateOf, axisOf } from './views.js';
 import { plain } from '../app/format.js';
 import { UNIT, shownIn } from '../app/units.js';
-import { refText, isBlank } from '../app/explain.js';
+import { refText, isBlank, shiftRows, outcome, shownRatio, OUTCOME, MOMENT_AT } from '../app/explain.js';
 import { barSummary, innerText, sidesText } from '../app/rebar.js';
 import { deflectionRows, endsName } from '../app/deflection.js';
 import { NOTICE } from '../app/notice.js';
@@ -144,19 +146,25 @@ async function loadLoads(file) {
 }
 export async function exportLoads(kind) {
   // ogni combinazione prende l'esito dalla sua parte; quelle ultime dalla parte Elementi, se e' completa, perche' comprende il taglio
-  const s = section(), X = usesElement(s) ? ensure(s, 'ele') : null, all = [X && !notReady(X) ? X : ensure(s, 'slu'), ensure(s, 'sle')].filter((R) => !notReady(R)), of = (l) => all.find((R) => loadsOf(R.part) === partOf(l)), runs = hasRuns(s) ? runChoices(s) : null;
-  const head = [...loadHead(), ...(runs ? ['Tratto'] : []), 'Coefficiente', 'Esito'], atText = (l) => (partOf(l) === 'sle' ? '' : (runs.find(([k]) => k === (l.at || '')) || runs[l.at ? 1 : 0])[1]);
-  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length && !isBlank(l); return [l.name, LOAD_TYPES[l.type].label, ...shownLoads(l), ...(runs ? [atText(l)] : []), has && Number.isFinite(q.ratio) ? { v: q.ratio, s: q.ok ? 'ok' : 'bad' } : '', has ? (q.ok ? 'verificata' : 'non verificata') : '']; });
+  const s = section(), X = usesElement(s) ? ensure(s, 'ele') : null, all = [X && !notReady(X) ? X : ensure(s, 'slu'), ensure(s, 'sle')].filter((R) => !notReady(R)), of = (l) => all.find((R) => loadsOf(R.part) === partOf(l)), runs = hasRuns(s) ? runChoices(s) : null, mid = s.loads.some((l) => partOf(l) === 'slu' && (l.mid || l.Vy || l.Vx));
+  const head = [...loadHead(), ...(runs ? ['Tratto'] : []), ...(mid ? midHead() : []), 'Coefficiente', 'Esito'], atText = (l) => (partOf(l) === 'sle' ? '' : (runs.find(([k]) => k === (l.at || '')) || runs[l.at ? 1 : 0])[1]);
+  const rows = usedLoads(s).map((l, i) => { const R = of(l), q = R && R.loads[i], has = q && q.items.length && !isBlank(l); return [l.name, LOAD_TYPES[l.type].label, ...shownLoads(l), ...(runs ? [atText(l)] : []), ...(mid ? (partOf(l) === 'sle' ? ['', '', ''] : shownMid(l)) : []), has && Number.isFinite(q.ratio) ? { v: shownRatio(q), s: { ok: 'ok', look: 'warn', bad: 'bad' }[outcome(q)] } : '', has ? OUTCOME[outcome(q)] : '']; });
   if (kind === 'csv') { const c = (v) => { const t = typeof v === 'object' ? plain(v.v, 4) : typeof v === 'number' ? plain(v, 4) : String(v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; }; download('\ufeff' + [head, ...rows].map((r) => r.map(c).join(';')).join('\r\n'), safe(s.name) + ' - sollecitazioni.csv', 'text/csv;charset=utf-8'); return; }
-  const chk = all.length ? [['Verifica', 'Riferimento', 'Combinazione', 'Valore', 'Limite', 'Unità', 'Coefficiente', 'Esito'], ...all.flatMap((R) => R.all.map((q) => [q.label.replace(/[_^{}]/g, ''), q.ref ? refText(q.ref) : '', q.load != null ? loadName(R.loads[q.load].load, q.load) : '', num(q.value / shownIn(q.unit).k), num(q.limit / shownIn(q.unit).k), shownIn(q.unit).u, num(q.ratio), { v: q.ok ? 'sì' : q.advisory ? 'indicativa' : q.group === 'detail' ? 'limite non rispettato' : 'NO', s: q.ok ? 'ok' : q.advisory || q.group === 'detail' ? 'warn' : 'bad' }]))] : null;
+  const chk = all.length ? [['Verifica', 'Riferimento', 'Combinazione', 'Valore', 'Limite', 'Unità', 'Coefficiente', 'Esito'], ...all.flatMap((R) => R.all.map((q) => [q.label.replace(/[_^{}]/g, ''), q.ref ? refText(q.ref) : '', q.load != null ? loadName(R.loads[q.load].load, q.load) : '', num(q.value / shownIn(q.unit).k), num(q.limit / shownIn(q.unit).k), shownIn(q.unit).u, num(q.ratio), { v: q.ok ? 'sì' : q.advisory ? 'indicativa' : q.look ? 'da controllare' : q.group === 'detail' ? 'limite non rispettato' : 'NO', s: q.ok ? 'ok' : q.advisory || q.look || q.group === 'detail' ? 'warn' : 'bad' }]))] : null;
   const E = all.find((R) => R.part === 'sle'), cur = E && E.loads.some((l) => l.curv && l.curv.every((q) => q.ok)) ? curvSheet(E) : null, not = all.map(notChecked).filter(Boolean);
-  download(await writeXlsx([{ name: 'Sollecitazioni', rows: [head, ...rows], widths: [24, 9, 11, 11, 11, 11, 11, 11, ...(runs ? [17] : []), 13, 15], filter: true }, ...(chk ? [{ name: 'Verifiche', rows: chk, widths: [44, 52, 22, 12, 12, 9, 13, 21], formats: { 3: 'dec3', 4: 'dec3', 6: 'dec3' }, filter: true }] : []), ...(all[0] === X && X.element ? [runSheet(X)] : []), ...(cur ? [cur] : []), ...(E && E.defl && E.defl.end ? [deflSheet(E.defl)] : []), { name: 'Avvertenza', rows: [['Avvertenza', ''], ...NOTICE, ...not.map((t) => ['Non verificati', t]), ...(cur && !s.opts.crackNtc ? [['Fessure', 'Metodo semplificato, non quello della norma: soglie con il solo calcestruzzo e αe = n.']] : [])], widths: [26, 160] }]), safe(s.name) + ' - verifiche.xlsx');
+  download(await writeXlsx([{ name: 'Sollecitazioni', rows: [head, ...rows], widths: [24, 9, 11, 11, 11, 11, 11, 11, ...(runs ? [17] : []), ...(mid ? [23, 15, 15] : []), 13, 15], filter: true }, ...(chk ? [{ name: 'Verifiche', rows: chk, widths: [54, 52, 22, 12, 12, 9, 13, 21], formats: { 3: 'dec3', 4: 'dec3', 6: 'dec3' }, filter: true }] : []), ...(all[0] === X && X.element ? [runSheet(X)] : []), ...(all[0] === X && shiftRows(X).length ? [shiftSheet(X)] : []), ...(cur ? [cur] : []), ...(E && E.defl && E.defl.end ? [deflSheet(E.defl)] : []), { name: 'Avvertenza', rows: [['Avvertenza', ''], ...NOTICE, ...not.map((t) => ['Non verificati', t]), ...(cur && !s.opts.crackNtc ? [['Fessure', 'Metodo semplificato, non quello della norma: soglie con il solo calcestruzzo e αe = n.']] : [])], widths: [26, 160] }]), safe(s.name) + ' - verifiche.xlsx');
 }
 /** Foglio con le staffe di ogni tratto: posizione lungo l'elemento, passo, taglio e resistenza. */
 function runSheet(R) {
   const E = R.element, dirs = shearDirs(R), c = (v) => (Number.isFinite(v) ? num(v / 10) : '');
   const rows = E.spans.map((g) => { const r = g.run; return [r.name, num(g.z0 / 1000), num(g.z1 / 1000), r.phi || 0, r.phi > 0 ? num(r.s / 10) : '', r.reb.legsY, r.reb.legsX, r.phi > 0 ? innerText(r.reb) : '', g.n, ...dirs.flatMap((d) => { const u = r.use[d]; return u ? [num(Math.abs(u.h.V) / UNIT.F), num(r.bare[d].VRd / UNIT.F), r.on ? num(u.h.VRd / UNIT.F) : ''] : ['', '', '']; }), r.act.length ? (r.needs ? { v: 'sì', s: r.missing ? 'bad' : 'warn' } : 'no') : '', r.act.length ? { v: num(r.ratio), s: r.ok ? 'ok' : 'bad' } : '', r.phi > 0 ? c(r.sV) : '', r.phi > 0 ? c(r.sN) : '']; });
   return { name: 'Staffe', rows: [['Tratto', 'Da [m]', 'A [m]', 'φ [mm]', 'Passo [cm]', 'Bracci verticali', 'Bracci orizzontali', 'Bracci interni', 'Numero', ...dirs.flatMap((d) => [`VEd,${d} [${UNIT.f}]`, `VRd,${d} solo cls [${UNIT.f}]`, `VRd,${d} con staffe [${UNIT.f}]`]), 'Servono staffe', 'Coefficiente', 'Passo max taglio [cm]', 'Passo max NTC [cm]'], ...rows], widths: [18, 9, 9, 8, 11, 16, 18, 26, 9, ...dirs.flatMap(() => [13, 20, 22]), 15, 13, 22, 20] };
+}
+/** Foglio con il momento di verifica di ogni combinazione: scelta, a1 e conto. */
+function shiftSheet(R) {
+  const m = UNIT.m, rows = shiftRows(R).map(({ L, key, M, V, q, cut, MEd }) => [loadName(L.load, L.index), MOMENT_AT[L.load.mid ? 1 : 0], key, num(M / UNIT.kF), num(V / UNIT.kF), ...(q ? [num(q.d / 10), q.plain ? '' : num(q.cot), num(q.a1 / 1000), num(q.add / 1e6 / UNIT.kF), q.cap ? num(q.cap / 1e6 / UNIT.kF) : ''] : ['', '', '', '', '']), num(MEd / UNIT.kF),
+    !q ? 'MEd = |M|' : `MEd = ${cut ? '|M| − V·a1, non sotto zero (momento ridotto)' : '|M| + V·a1'}${q.capped && !cut ? ', non oltre M massimo' : q.low ? '; M massimo è minore di M, non considerato' : ''}. ${q.plain ? 'Senza staffe a1 = 0,9·d, ricavato da NTC 4.1.2.3.5.1' : 'a1 = 0,9·d·cotθ/2, NTC [4.1.30]'}`]);
+  return { name: 'Momento e taglio', rows: [['Combinazione', 'Momento scritto', 'Asse', `|M| [${m}]`, `V [${UNIT.f}]`, 'd [cm]', 'cotθ', 'a1 [m]', `V·a1 [${m}]`, `M massimo [${m}]`, `MEd [${m}]`, 'Conto'], ...rows], widths: [24, 31, 7, 12, 12, 9, 9, 9, 12, 17, 12, 82], formats: Object.fromEntries([3, 4, 5, 6, 7, 8, 9, 10].map((k) => [k, 'dec3'])) };
 }
 /** Foglio con la freccia lungo la trave: momento, curvatura e deformata in venti intervalli uguali, dopo i dati di partenza. */
 function deflSheet(D) {

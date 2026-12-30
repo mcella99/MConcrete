@@ -1,10 +1,12 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Grafici: domini di resistenza, momento-curvatura e dominio tridimensionale.
 // Un solo asse per grafico, griglia leggera, curve da 2 px, marcatori con anello di stacco.
 
 import { h } from './vdom.js';
 import { NUM, TXT } from './palette.js';
 import { text } from './scene.js';
-import { fmt, sig } from '../app/format.js';
+import { fmt, ratioText, sig } from '../app/format.js';
 import { UNIT } from '../app/units.js';
 import { curvatureData, resistances } from '../app/analysis.js';
 import { LOCK } from '../app/scope.js';
@@ -33,9 +35,9 @@ export function frame(o) {
 const curve = (pts, X, Y, close) => pts.map((p, i) => (i ? 'L' : 'M') + P2(X(p[0])) + ' ' + P2(Y(p[1]))).join('') + (close ? 'Z' : '');
 const pad = (a, b, f = 0.07) => { const d = (b - a) * f || 1; return [a - d, b + d]; };
 
-/** Marcatore di una combinazione: cerchio se verificata, croce se no; vuoto se il punto non sta nel piano del grafico. */
+/** Marcatore di una combinazione: cerchio se verificata (giallo se e' da controllare il lembo opposto), croce se no; vuoto se il punto non sta nel piano del grafico. */
 export function mark(x, y, ok, C, o = {}) {
-  const c = ok ? C.ok : C.bad, r = o.sel ? 6 : 4.5, out = [];
+  const c = !ok ? C.bad : o.look ? C.warn : C.ok, r = o.sel ? 6 : 4.5, out = [];
   if (o.sel) out.push(h('circle', { cx: P2(x), cy: P2(y), r: r + 5, fill: C.acc, stroke: C.ink, 'stroke-width': 1 }));
   if (ok) out.push(h('circle', { cx: P2(x), cy: P2(y), r, fill: o.hollow ? C.bg : c, stroke: o.hollow ? c : C.bg, 'stroke-width': 2 }));
   else out.push(h('path', { d: `M${P2(x - r)} ${P2(y - r)}l${2 * r} ${2 * r}m0 ${-2 * r}l${-2 * r} ${2 * r}`, stroke: C.bg, 'stroke-width': 6, fill: 'none' }), h('path', { d: `M${P2(x - r)} ${P2(y - r)}l${2 * r} ${2 * r}m0 ${-2 * r}l${-2 * r} ${2 * r}`, stroke: c, 'stroke-width': o.hollow ? 1.6 : 2.6, fill: 'none' }));
@@ -108,11 +110,11 @@ export function chartNM(o) {
       kids.push(h('circle', { cx: x, cy: P2(Y(M)), r: 4.5, fill: C.ink, stroke: C.bg, 'stroke-width': 2 }), text(X(cut.N) + (left ? -8 : 8), Y(M) + dy, `M_{Rd}^{${t}} = ${sig(M, 4)} ${UNIT.m}`, { fill: C.ink, size: 12.5, weight: 600, anchor: left ? 'end' : 'start', halo: C.bg }));
     }
   }
-  for (const p of pts) if (p !== sel) kids.push(mark(X(p.N), Y(p.M), p.l.flex.ok, C, { hollow: p.off }));
+  for (const p of pts) if (p !== sel) kids.push(mark(X(p.N), Y(p.M), p.l.flex.ok, C, { hollow: p.off, look: !!p.l.look }));
   if (sel) {
-    kids.push(mark(X(sel.N), Y(sel.M), sel.l.flex.ok, C, { sel: true, hollow: sel.off }));
+    kids.push(mark(X(sel.N), Y(sel.M), sel.l.flex.ok, C, { sel: true, hollow: sel.off, look: !!sel.l.look }));
     const right = X(sel.N) < o.w - 190;
-    kids.push(text(X(sel.N) + (right ? 15 : -15), Y(sel.M) - 10, `${loadName(sel.l.load, sel.l.index)}  ${fmt(sel.l.flex.ratio, 2)}`, { fill: C.ink, size: 12.5, weight: 600, anchor: right ? 'start' : 'end', halo: C.bg }));
+    kids.push(text(X(sel.N) + (right ? 15 : -15), Y(sel.M) - 10, `${loadName(sel.l.load, sel.l.index)}  ${ratioText(sel.l.flex.ratio)}`, { fill: C.ink, size: 12.5, weight: 600, anchor: right ? 'start' : 'end', halo: C.bg }));
   }
   if (o.hover) {
     const N = f.inv(o.hover[0], 0)[0], q = momentsAt(main, N);

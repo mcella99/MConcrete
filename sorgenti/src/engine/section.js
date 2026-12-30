@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Stato limite ultimo per tensioni normali: sezione generica, presso/tenso-flessione deviata.
 //
 // Convenzioni: N > 0 compressione; Mx > 0 comprime il lembo +y;

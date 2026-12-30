@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Confronto con altri programmi e con valori pubblicati, a parita' di ipotesi (scritte caso per caso).
 //   code_aster: casi di prova SSLS142 e SSLL13 del manuale di validazione (codeaster.gitlab.io)
 //   DORO: esempio P40x40 di A. Ferrari (ferrarialberto.it)

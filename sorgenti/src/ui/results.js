@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Colonna dei risultati: esito, verifiche con formule, stato della sezione, momenti resistenti, quantita'.
 
 import { h, rich } from './vdom.js';
@@ -10,29 +12,29 @@ import { leftItems } from './files.js';
 import { usedLoads } from '../app/model.js';
 import { isEmptySection } from '../app/project.js';
 import { openDesign, openNotice } from './dialogs.js';
-import { explain, neutralAngle, refText, valueText, unmetText, blankLoads, deflectionAsk, noLoads, noShear, noStateText, blankText, lackTies, onlySag, perMetre } from '../app/explain.js';
+import { explain, backLines, cutLines, minLines, neutralAngle, outcome, shownRatio, refText, shiftLines, unshiftedText, valueText, unmetText, blankLoads, deflectionAsk, noLoads, noShear, noStateText, blankText, lackTies, onlySag, perMetre, isBlank as blankLoad } from '../app/explain.js';
 import { hasRuns, runNames } from '../app/runs.js';
-import { suggestTies, tiesOf } from '../app/ties.js';
+import { buttonStep, suggestTies, tiesOf } from '../app/ties.js';
 import { shearDirs, tiesText } from './beam.js';
 import { failureText, redistribution } from '../app/analysis.js';
 import { dataMK, loadName, momentsOf } from './charts.js';
 import { SOON, loadsOf, notChecked, partOf } from '../app/scope.js';
 import { alongMoment } from '../engine/curvature.js';
 import { canDeflect, crackedLength, endsName, peakOf } from '../app/deflection.js';
-import { fmt, plain, sig } from '../app/format.js';
+import { fmt, plain, ratioText, sig } from '../app/format.js';
 import { UNIT, fS, sF, sM, sS, tF, tM, tS } from '../app/units.js';
 
 const bar = (v, st) => h('span', { class: 'rb ' + st }, h('i', { style: { width: (Math.min(1, v) * 100).toFixed(1) + '%' } }));
 const ICON = { ok: 'check', soft: 'info', warn: 'warn', bad: 'close' };
-const ratioText = (v) => (Number.isFinite(v) ? (v > 99 ? '> 99' : fmt(v, 2)) : '∞');
+const itemState = (q) => (q.ok ? 'ok' : q.advisory ? 'soft' : q.look || q.group === 'detail' ? 'warn' : 'bad');
 let openItem = null;
 
 function Item(q, s, R) {
-  const key = q.group + q.id, on = openItem === key, st = q.ok ? 'ok' : q.advisory ? 'soft' : q.group === 'detail' ? 'warn' : 'bad';
+  const key = q.group + q.id, on = openItem === key, st = itemState(q);
   return h('div', { class: cx('it', on && 'on'), key },
     h('button', { type: 'button', class: 'it-h', 'aria-expanded': String(on), onclick: () => { openItem = on ? null : key; setPrefs(() => {}); } },
       h('span', { class: 'st ' + st }, icon(ICON[st], 12)), h('span', { class: 'l' }, rich(q.label)), h('span', { class: 'v' }, rich(valueText(q)), R.part === 'sle' && q.load != null ? ` · ${loadName(R.loads[q.load].load, q.load)}` : null), h('b', { class: 'r' }, ratioText(q.ratio))),
-    on ? h('div', { class: 'ex' }, explain(q, s, R).map((t) => h('p', null, rich(t))), h('p', { class: 'src' }, q.ref ? refText(q.ref) : '', q.load != null && R.loads.length > 1 ? h('button', { type: 'button', class: 'link', onclick: () => showLoad(q.load) }, loadName(R.loads[q.load].load, q.load)) : null)) : null);
+    on ? h('div', { class: 'ex' }, explain(q, R.section || s, R).map((t) => h('p', null, rich(t))), h('p', { class: 'src' }, q.ref ? refText(q.ref) : '', q.load != null && R.loads.length > 1 ? h('button', { type: 'button', class: 'link', onclick: () => showLoad(q.load) }, loadName(R.loads[q.load].load, q.load)) : null)) : null);
 }
 
 /**
@@ -49,7 +51,7 @@ function Limits(R) {
 
 function Groups(s, R, list = R.groups) {
   return h('div', { class: 'groups' }, list.map((g) => {
-    const lim = g.id === 'detail', on = S.prefs.groups[g.id] ?? (['flex', 'shear', 'stress', 'crack', 'defl'].includes(g.id) || (!g.ok && !lim)), soft = g.items.some((q) => q.advisory && !q.ok), st = g.ok ? 'ok' : lim ? 'warn' : 'bad';
+    const lim = g.id === 'detail', on = S.prefs.groups[g.id] ?? (['flex', 'shear', 'stress', 'crack', 'defl'].includes(g.id) || (!g.ok && !lim)), soft = g.items.some((q) => q.advisory && !q.ok), st = g.look ? 'warn' : g.ok ? 'ok' : lim ? 'warn' : 'bad';
     return h('section', { class: cx('gr', on && 'open'), 'data-group': g.id, key: g.id }, h('button', { type: 'button', class: 'gr-h', 'aria-expanded': String(on), onclick: () => setPrefs((p) => { p.groups[g.id] = !on; }) },
       h('span', { class: 'st ' + st }, icon(ICON[st], 13)), h('span', { class: 't' }, g.title), soft && g.ok ? h('span', { class: 'note', title: 'Ci sono indicazioni non vincolanti' }, icon('info', 12)) : null, bar(g.ratio, g.soft ? (g.ratio <= 1 ? 'ok' : 'soft') : st), h('b', null, ratioText(g.ratio)), icon(on ? 'down' : 'right', 12)),
     on ? h('div', { class: 'gr-b' }, g.items.map((q) => Item(q, s, R))) : null);
@@ -84,8 +86,8 @@ export function stateRows(s, R, L, elastic, u = unitOf(), un = lenUnit()) {
   }
   const U = ultimateOf(R, L), f = U && U.flex, st = f && f.state;
   if (!st) return [['Stato ultimo', f ? noStateText(f)[0] : '–']];
-  const a = f.act, dN = a ? a.N / 1e3 - L.load.N : 0, dMx = a ? a.Mx / 1e6 - L.load.Mx : 0, dMy = a ? a.My / 1e6 - L.load.My : 0, moved = Math.abs(dMx) > 0.05 || Math.abs(dMy) > 0.05;
-  const cause = moved ? (a.note === '2° ordine' ? 'con 2° ordine' : a.note === 'e min' ? 'con ecc. minima' : 'traslato') : '';
+  const a = f.act, dN = a ? a.N / 1e3 - L.load.N : 0, dMx = a ? a.Mx / 1e6 - L.load.Mx : 0, dMy = a ? a.My / 1e6 - L.load.My : 0, moved = Math.abs(dMx) > 0.05 || Math.abs(dMy) > 0.05, cut = a && a.cut;
+  const cause = moved ? (a.note === '2° ordine' ? 'con 2° ordine' : a.note === 'e min' ? 'con ecc. minima' : !cut ? 'aumentato per V' : ['Mx', 'My'].some((k) => L.moved[k] && !cut.includes(k)) ? 'con V·a_{1}' : 'ridotto per V') : '';
   const biax = Math.abs(st.nx) > 0.009, dlt = s.member.type !== 'pilastro' && st.xd != null ? redistribution(st.xd, U.mat.concrete) : null;
   return [
     f.MR != null && !f.pureAxial ? (Math.min(Math.abs(f.MRx), Math.abs(f.MRy)) > 1e-3 * f.MR ? ['M_{Rd,x}; M_{Rd,y}', `${sM(f.MRx / 1e6)}; ${tM(f.MRy / 1e6)}`, 'big'] : ['M_{Rd}', tM((Math.abs(f.MRx) > Math.abs(f.MRy) ? f.MRx : f.MRy) / 1e6, 4), 'big']) : null,
@@ -94,6 +96,12 @@ export function stateRows(s, R, L, elastic, u = unitOf(), un = lenUnit()) {
     ['Asse neutro x', ln(st.x)], st.d ? ['Altezza utile d', ln(st.d)] : null, st.xd != null ? ['x/d', fmt(st.xd, 3)] : null, dlt != null && Math.abs(L.load.N) < 1 ? ['Ridistribuzione δ', dlt >= 1 ? 'non ammessa' : `≥ ${fmt(dlt, 2)}`] : null, biax && (!R.kind || R.kind.id === 'deviata' || Math.abs(st.ny) > 0.009) ? ['Inclinazione asse neutro', `${fmt(neutralAngle(st), 1)}°`] : null,
     st.tendonStrain && st.tendonStrain.length ? ['ε_{sp}', `${fmt(Math.max(...st.tendonStrain) * 1e3, 2)}‰`] : null, f.stab && (f.stab.x && f.stab.x.e2 || f.stab.y && f.stab.y.e2) ? ['Eccentricità 2° ordine', ['x', 'y'].filter((a) => f.stab[a] && f.stab[a].e2).map((a) => ln(f.stab[a].e2)).join('; ')] : null,
   ];
+}
+
+/** Da dove viene il momento verificato: scelta e conto per il taglio (parte Elementi) ed eccentricita' minima. */
+function Moment(s, R, L) {
+  const list = [...shiftLines(L, R), ...cutLines(L), ...backLines(L), ...minLines(L, R.section || s)]; if (!list.length) return null;
+  return h('section', { class: 'box', key: 'med' }, h('h3', null, 'Momento di verifica', h('small', null, loadName(L.load, L.index))), list.map((t) => h('p', { class: 'hint' }, rich(t))));
 }
 
 const kNm = 1e6, cur = (v) => `${fmt(v * 1e6, 2)}`;
@@ -224,11 +232,11 @@ function putTies(keys) {
   toast(`Inserite staffe ${keys.map((k) => `φ${q.phi}/${plain(q.s[k] / u, 1)}`).filter((t, i, l) => l.indexOf(t) === i).join(' e ')}. Con Ctrl+Z si torna indietro.`);
 }
 /** Pulsanti per inserire le staffe che mancano. */
-const TieButtons = (runs) => h('div', { class: 'cta two', key: 'ties' }, btn('Inserisci le staffe', () => putTies(runs.map((r) => r.key)), { primary: true, title: 'Prova φ8, φ10 e φ12 e scrive il passo più largo che porta il taglio e rispetta le NTC: poi si può cambiare' }), btn('Le scrivo io', () => goTo('stirrups'), { title: 'Porta al diametro, nel riquadro «Staffe» a sinistra' }));
+const TieButtons = (runs) => h('div', { class: 'cta two', key: 'ties' }, btn('Inserisci le staffe', () => putTies(runs.map((r) => r.key)), { primary: true, title: 'Prova φ8, φ10 e φ12 e scrive il passo più largo con cui torna la verifica, nei limiti delle NTC: poi si può cambiare' }), btn('Le scrivo io', () => goTo('stirrups'), { title: 'Porta al diametro, nel riquadro «Staffe» a sinistra' }));
 
 /** Un tratto: passo 1 con il solo calcestruzzo, passo 2 con le staffe. */
 function RunCard(s, R, r) {
-  const n = R.element.spans.filter((g) => g.key === r.key).length, act = r.act.length > 0, dirs = act ? r.act : [shearDirs(R)[0]], p = pitchText(r), st = !act ? 'none' : r.ok ? 'ok' : 'bad', tight = r.on && !r.best && r.sV > 0 && Number.isFinite(r.sV);
+  const n = R.element.spans.filter((g) => g.key === r.key).length, act = r.act.length > 0, dirs = act ? r.act : [shearDirs(R)[0]], p = pitchText(r), st = !act ? 'none' : r.ok ? 'ok' : 'bad', tight = r.on && !r.best && r.sV > 0 && Number.isFinite(r.sV), to = buttonStep(R, r.key);
   const who = (i) => (act && R.loads.length > 1 ? h('button', { type: 'button', class: 'link', onclick: () => showLoad(i) }, loadName(R.loads[i].load, i)) : null);
   const line = (d, V, VR, name, i) => h('p', { class: 'run-v', key: d }, act ? rich(`V_{Ed,${d}} ${sF(V / 1e3)} ${V <= VR * (1 + 1e-6) ? '≤' : '>'} ${name} ${tF(VR / 1e3)}`) : rich(`${name} = ${tF(VR / 1e3)}`), who(i));
   const step = (k, title, ok, words, rows) => h('div', { class: 'stp', key: 's' + k }, h('p', { class: 'stp-h' }, h('i', null, String(k)), h('b', null, title), act ? h('span', { class: ok ? 'ok' : k === 1 && r.on ? 'lim' : 'bad' }, words) : null), rows);
@@ -238,7 +246,7 @@ function RunCard(s, R, r) {
     step(1, 'Solo calcestruzzo', !r.needs, !r.needs ? 'basta' : r.stuck && !r.on ? 'non basta' : 'servono le staffe', dirs.map((d) => { const u = r.bare[d]; return u ? line(d, u.V, u.VRd, 'V_{Rd,cls}', u.load) : null; })),
     r.on ? step(2, 'Con le staffe', r.ok, r.ok ? 'basta' : 'non basta', dirs.map((d) => { const u = r.use[d]; return u ? line(d, Math.abs(u.h.V), u.h.VRd, `V_{Rd,${d}}`, u.load) : null; })) : null,
     p.text && (!r.missing || r.stuck) ? h('p', { class: p.bad ? 'bad' : p.over ? 'lim' : '' }, p.text) : null, tight ? h('p', { class: 'bad' }, 'Neanche ogni 5 cm basta: servono più bracci o un diametro maggiore.') : null,
-    r.best && r.best !== r.s ? h('button', { type: 'button', class: cx('btn', p.bad && 'primary'), title: 'Scrive questo passo nelle staffe del tratto: si può annullare con Ctrl+Z', onclick: () => setPitch(r.key, r.best) }, h('span', null, `${r.best > r.s ? 'Allarga' : 'Passa'} a ${fmt(r.best / unitOf().k, r.best % 10 && unitOf().k === 10 ? 1 : 0)} ${lenUnit()}`)) : null,
+    to ? h('button', { type: 'button', class: cx('btn', p.bad && 'primary'), title: 'Passo scelto fra quelli usuali rifacendo tutta la verifica, flessione compresa. Lo scrive nelle staffe del tratto: si può annullare con Ctrl+Z. Qualsiasi altra misura si scrive in «Passo», nel riquadro «Staffe»', onclick: () => setPitch(r.key, to) }, h('span', null, `${to > r.s ? 'Allarga' : 'Passa'} a ${fmt(to / unitOf().k, to % 10 && unitOf().k === 10 ? 1 : 0)} ${lenUnit()}`)) : null,
     !r.on && !r.needs && r.unmet.length ? h('button', { type: 'button', class: 'btn', title: 'Scrive staffe che rispettano i minimi delle NTC: si può annullare con Ctrl+Z', onclick: () => putTies([r.key]) }, h('span', null, 'Metti le staffe minime')) : null);
 }
 /** told = l'esito in alto dice gia' che servono le staffe e ha i pulsanti. */
@@ -274,15 +282,17 @@ export function Results() {
   if (R && R.todo && R.todo.length) return Guide(s, R);
   if (!R || R.errors.length) return h('aside', { class: 'right', 'aria-label': 'Risultati' }, h('div', { class: 'verdict wait' }, h('div', { class: 'vt' }, icon('warn', 20), h('b', null, 'Dati da completare')), h('p', null, R && R.errors[0] ? R.errors[0] : '')));
   const L = selected(), el = isElastic(R), sle = R.part === 'sle', ele = R.part === 'ele', noV = !noLoads(R) && noShear(R), not = notChecked(R), g = R.governing, empty = noLoads(R), bare = blankLoads(R), sag = onlySag(R), blank = blankText(R);
-  const res = R.all ? R.all.filter((q) => !q.advisory && q.group !== 'detail' && q.group !== 'duct').reduce((b, q) => (!b || q.ratio > b.ratio ? q : b), null) : null;
-  const why = !R.ok && res && res.ok ? R.failed[0] : res || g;
+  const res = R.lead || null;
+  const why = !R.ok && res && res.ok ? R.failed[0] : R.look || res || g;
   // il solo calcestruzzo non basta e il resto torna: l'esito non e' un errore, e' il passo successivo
   const lack = ele ? lackTies(R) : [], ask = lack.length > 0 && !R.element.runs.some((r) => r.stuck) && R.failed.every((q) => q.h && q.h.plain && q.h.needs), top = ask ? lack.flatMap((r) => r.act.map((d) => ({ d, ...r.bare[d] }))).reduce((b, q) => (q.ratio > b.ratio ? q : b)) : null;
+  const unmoved = ele ? unshiftedText(R) : null;
   return h('aside', { class: cx('right', S.stale && 'stale'), 'aria-label': 'Risultati' },
     R.onlyBars ? h('div', { class: 'verdict wait' }, h('div', { class: 'vt' }, icon('info', 20), h('b', null, 'Solo barre')), h('p', null, 'Sforzi elastici nelle barre, senza verifica di resistenza.'))
-      : h('div', { class: cx('verdict', empty || (noV && R.ok) ? 'wait' : R.ok ? 'ok' : 'bad'), role: 'status' },
-        h('div', { class: 'vt' }, icon(empty || (noV && R.ok) ? 'info' : R.ok ? 'check' : 'close', 20), h('b', null, empty ? 'Nessuna sollecitazione' : noV && R.ok ? 'Manca il taglio' : R.ok ? (sag ? 'Freccia verificata' : 'Verificata') : ask ? 'Servono le staffe' : sag ? 'Freccia non verificata' : 'Non verificata'), empty || (noV && R.ok) ? null : h('span', { class: 'big', title: 'Coefficiente di sfruttamento: la domanda divisa per la capacità' }, ratioText(R.ratio))),
-        h('p', null, empty ? rich({ retta: `Scrivi M_{${R.kind.axis}} nella tabella in basso: nella flessione retta N = 0.`, presso: `Scrivi N e M_{${R.kind.axis}} nella tabella in basso.`, deviata: 'Scrivi N, M_{x} e M_{y} nella tabella in basso.' }[R.kind.id]) : noV && R.ok ? rich(`Scrivi V_{${shearDirs(R)[0]}} nella tabella in basso: senza il taglio le staffe non si possono verificare.`) : ask ? [rich(`Il calcestruzzo da solo non porta il taglio: V_{Ed,${top.d}} = ${tF(top.V / 1e3)}, V_{Rd,cls} = ${tF(top.VRd / 1e3)}`), R.loads.length > 1 ? [', ', h('button', { type: 'button', class: 'link', onclick: () => showLoad(top.load) }, loadName(R.loads[top.load].load, top.load))] : null, '. Inserisci le staffe: la verifica continua con quelle.'] : why ? [R.ok ? 'Governa: ' : R.failed.length > 1 ? `${R.failed.length} verifiche non soddisfatte. La prima: ` : 'Non soddisfatta: ', rich(why.label), why.load != null && R.loads.length > 1 ? [', ', h('button', { type: 'button', class: 'link', onclick: () => showLoad(why.load) }, loadName(R.loads[why.load].load, why.load))] : '.'] : ''),
+      : h('div', { class: cx('verdict', empty || (noV && R.ok) ? 'wait' : outcome(R)), role: 'status' },
+        h('div', { class: 'vt' }, icon(empty || (noV && R.ok) ? 'info' : R.look ? 'warn' : R.ok ? 'check' : 'close', 20), h('b', null, empty ? 'Nessuna sollecitazione' : noV && R.ok ? 'Manca il taglio' : R.look ? 'Da controllare' : R.ok ? (sag ? 'Freccia verificata' : 'Verificata') : ask ? 'Servono le staffe' : sag ? 'Freccia non verificata' : 'Non verificata'), empty || (noV && R.ok) ? null : h('span', { class: 'big', title: 'Coefficiente di sfruttamento: la domanda divisa per la capacità' }, ratioText(shownRatio(R)))),
+        h('p', null, empty ? rich({ retta: `Scrivi M_{${R.kind.axis}} nella tabella in basso: nella flessione retta N = 0.`, presso: `Scrivi N e M_{${R.kind.axis}} nella tabella in basso.`, deviata: 'Scrivi N, M_{x} e M_{y} nella tabella in basso.' }[R.kind.id]) : noV && R.ok ? rich(`Scrivi V_{${shearDirs(R)[0]}} nella tabella in basso: senza il taglio le staffe non si possono verificare.`) : ask ? [rich(`Il calcestruzzo da solo non porta il taglio: V_{Ed,${top.d}} = ${tF(top.V / 1e3)}, V_{Rd,cls} = ${tF(top.VRd / 1e3)}`), R.loads.length > 1 ? [', ', h('button', { type: 'button', class: 'link', onclick: () => showLoad(top.load) }, loadName(R.loads[top.load].load, top.load))] : null, '. Inserisci le staffe: la verifica continua con quelle.'] : why ? [R.look ? `Il resto è verificato, coefficiente ${ratioText(R.ratio)}. Da controllare: ` : R.ok ? 'Governa: ' : R.failed.length > 1 ? `${R.failed.length} verifiche non soddisfatte. La prima: ` : 'Non soddisfatta: ', rich(why.label), why.load != null && R.loads.length > 1 ? [', ', h('button', { type: 'button', class: 'link', onclick: () => showLoad(why.load) }, loadName(R.loads[why.load].load, why.load))] : '.'] : ''),
+        unmoved ? h('p', { class: 'unmoved', key: 'unmoved' }, icon('warn', 15), h('span', null, rich(unmoved))) : null,
         empty || (noV && R.ok) ? h('div', { class: 'cta', key: 'go' }, btn(noV ? 'Scrivi il taglio' : 'Scrivi le sollecitazioni', () => startLoads(), { primary: true, icon: 'edit', title: 'Porta alla prima casella da scrivere, nella tabella in basso' })) : null,
         ask ? TieButtons(lack) : null,
         sle || ele ? null : h('div', { class: 'cta', key: 'des' }, btn('Progetta armatura', () => openDesign(), { primary: !empty, title: 'Cerca le armature che soddisfano tutte le combinazioni' }))),
@@ -294,7 +304,8 @@ export function Results() {
     R.onlyBars || !not ? null : h('p', { class: 'soons', key: 'soon' }, icon(not.includes(SOON) ? 'lock' : 'info', 14), h('span', null, not)),
     sle && L && !bare ? [Cracks(s, R, L), Curvature(s, R, L)] : null,
     !sle && !R.onlyBars && L && tabNow() === 'mk' ? Mk(s, R, L) : null,
-    L ? h('section', { class: 'box', key: 'state' }, h('h3', null, loadName(L.load, L.index), h('small', null, el ? 'elastico, metodo n' : 'stato ultimo')), el && L.stages && L.stages.length > 1 ? StageTable(s, R, L) : dl(stateRows(s, R, L, el)), L.items.length > 1 ? h('div', { class: 'mini-items' }, L.items.map((q) => h('div', { key: q.id }, h('span', { class: cx('st', q.ok ? 'ok' : 'bad') }, icon(q.ok ? 'check' : 'close', 11)), h('span', { class: 'l' }, rich(q.label)), h('b', null, ratioText(q.ratio))))) : null) : null,
+    !sle && !R.onlyBars && L && !blankLoad(L.load) ? Moment(s, R, L) : null,
+    L ? h('section', { class: 'box', key: 'state' }, h('h3', null, loadName(L.load, L.index), h('small', null, el ? 'elastico, metodo n' : 'stato ultimo')), el && L.stages && L.stages.length > 1 ? StageTable(s, R, L) : dl(stateRows(s, R, L, el)), L.items.length > 1 ? h('div', { class: 'mini-items' }, L.items.map((q) => h('div', { key: q.id }, h('span', { class: cx('st', itemState(q)) }, icon(ICON[itemState(q)], 11)), h('span', { class: 'l' }, rich(q.label)), h('b', null, ratioText(q.ratio))))) : null) : null,
     R.onlyBars && L && L.el && L.el.ok ? BarForces(R, L) : null,
     !R.onlyBars && !sle && !ele && L ? Moments(R, L) : null,
     ele && R.element ? h('section', { class: 'box', key: 'qty3' }, h('h3', null, 'Quantità', h('small', null, 'senza sovrapposizioni e ancoraggi')), dl(quantityRows(R))) : null,

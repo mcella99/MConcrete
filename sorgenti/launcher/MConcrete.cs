@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // MConcrete.exe: apre il programma, una sola pagina HTML contenuta qui dentro, in una finestra propria
 // di Edge (o di Chrome). Non avvia server. In rete va solo la pagina,
 // per leggere da GitHub se esiste una versione nuova. Scrive solo in %LOCALAPPDATA%\MConcrete:
@@ -18,9 +20,9 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("MConcrete")]
 [assembly: AssemblyProduct("MConcrete")]
 [assembly: AssemblyDescription("Verifica e progetto delle armature di sezioni in cemento armato")]
-[assembly: AssemblyCopyright("Licenza GNU GPL 3.0 o successiva")]
-[assembly: AssemblyVersion("1.15.0.0")]
-[assembly: AssemblyFileVersion("1.15.0.0")]
+[assembly: AssemblyCopyright("Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva")]
+[assembly: AssemblyVersion("1.15.1.0")]
+[assembly: AssemblyFileVersion("1.15.1.0")]
 
 static class Program
 {

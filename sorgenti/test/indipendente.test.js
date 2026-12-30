@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Stato limite ultimo e tensioni di esercizio ricalcolati da zero, senza usare il motore: strisce alte 0,1 mm con la
 // larghezza esatta della sezione, legami delle NTC scritti qui, campi di rottura (acciaio, calcestruzzo, sezione compressa).
 import test from 'node:test';

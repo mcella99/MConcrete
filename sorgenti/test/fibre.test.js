@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Controllo indipendente: le risultanti del motore (integrali di contorno) contro una
 // integrazione a fibre molto fitta, su sezioni generiche in presso-flessione deviata.
 import test from 'node:test';

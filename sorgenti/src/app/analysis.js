@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Analisi completa di una sezione: raccoglie in un unico risultato presso-flessione, taglio,
 // torsione, esercizio, snellezza, duttilita' e dettagli costruttivi secondo NTC 2018.
 
@@ -11,11 +13,11 @@ import {
   anchorageLength, bondStrength, diagonalLimit, minimumCover, requiredStirrups,
 } from '../engine/checks.js';
 import { sectionContours, shapeErrors, materialsOf, referencePoint, LOAD_TYPES, kindOf, usedLoads, leftOut, todo, skipLoad, isService } from './model.js';
-import { serviceStages, serviceItems, serviceRatio, crackLimit, crackHistory, curvatures, longTerm } from './service.js';
+import { serviceStages, serviceItems, serviceRatio, crackLimit, crackHistory, curvatures, longTerm, hiddenGap } from './service.js';
 import { deflectionOf, deflectionReady } from './deflection.js';
 import { buildRebar, chordWidth, lowSide } from './rebar.js';
 import { hasRuns, runsOf, onRun, atRun, outerTie, todoElement } from './runs.js';
-import { fmt, sig } from './format.js';
+import { fmt, ratioPair, sig } from './format.js';
 import { sM, tM } from './units.js';
 
 const kN = 1e3, kNm = 1e6;
@@ -194,25 +196,41 @@ function shearCheck(s, m, mat, load, dir, V, sign, quake = false) {
     // poche staffe non tolgono la resistenza che il calcestruzzo ha da solo; le bielle restano comunque un limite. Con il sisma vale solo il traliccio
     return rate({ aw, s: k.s, zone: k.zone, here: k.here, c45: k.c45, ...t, weak: !quake && t.VRsd < bare.VRd, VRd: quake ? t.VRd : Math.min(t.VRcd, Math.max(t.VRsd, bare.VRd)) });
   });
-  const worst = all.reduce((b, q) => (q.VRd < b.VRd ? q : b)), cots = all.filter((q) => q.here).map((q) => (q.plain ? 2 : q.cot)); // senza staffe le fessure sono a 45 gradi: a1 = 0,9·d
-  return { ...worst, all, other: hasRuns(s) ? null : all.find((q) => q !== worst) || null, cotHere: cots.length ? Math.max(...cots) : 0 };
+  // tratto con l'inclinazione minore delle bielle, che da' la traslazione piu' grande; senza staffe a1 = 0,9·d, cioe' cot = 2
+  const worst = all.reduce((b, q) => (q.VRd < b.VRd ? q : b)), cotOf = (q) => (q.plain ? 2 : q.cot), wide = all.filter((q) => q.here).reduce((b, q) => (!b || cotOf(q) > cotOf(b) ? q : b), null);
+  return { ...worst, all, other: hasRuns(s) ? null : all.find((q) => q !== worst) || null, cotHere: wide ? cotOf(wide) : 0, plainHere: !!(wide && wide.plain) };
+}
+
+/**
+ * Momento di verifica in una sezione intermedia: MEd = |M| + V·a1 [4.1.30], con a1 = 0,9·d·cot/2; nella deviata si prova
+ * anche |M| - V·a1 (vedi cutKeys). Il momento massimo
+ * dell'elemento, se e' scritto, fa da tetto; se e' piu' piccolo di |M| non puo' essere il massimo e non conta (low).
+ * Senza staffe le NTC non danno a1: si ricava dal par. 4.1.2.3.5.1 (fessure a 45 gradi, sforzo nelle barre pari a V)
+ * e vale il braccio 0,9·d, cioe' cot = 2 nella stessa formula.
+ */
+function shiftedMoment(load, key, V, h) {
+  const M = Math.abs(load[key]) * kNm, a1 = (0.9 * h.d * h.cotHere) / 2, add = Math.abs(V) * a1, cap = load[key + 'max'] > 0 ? load[key + 'max'] * kNm : null, low = cap !== null && cap < M * (1 - 1e-9), full = M + add;
+  const MEd = cap === null || low ? full : Math.min(full, cap);
+  return { key, M, V: Math.abs(V), d: h.d, cot: h.cotHere, plain: h.plainHere, a1, add, cap, low, capped: MEd < full * (1 - 1e-9), MEd };
 }
 
 /**
  * Taglio e torsione di una combinazione ultima. Va calcolato prima della presso-flessione perche'
- * l'inclinazione delle bielle fissa la trazione longitudinale aggiuntiva (eff).
+ * l'inclinazione delle bielle fissa la trazione longitudinale aggiuntiva (eff): eff.Mx ed eff.My sono i momenti aumentati
+ * delle combinazioni in una sezione intermedia, eff.F la trazione dovuta alla torsione.
  */
 export function ulsShear(s, m, mat, load) {
   const st = s.stirrups, quake = load.type === 'SLV', sy = load.Mx < 0 ? -1 : 1, sx = load.My < 0 ? -1 : 1;
   const round = s.shape.type === 'circ' || (s.shape.type === 'regpoly' && s.shape.nv >= 6);
   const VV = round ? [['y', Math.hypot(load.Vy, load.Vx), 1]] : [['y', load.Vy, sy], ['x', load.Vx, sx]];
-  const later = [], eff = {}, shear = {};
+  const later = [], eff = {}, shear = {}, off = kindOf(s).off;
   let torsion = null, ratio = 0;
   for (const [dir, V, sg] of VV) {
     const h = shear[dir] = shearCheck(s, m, mat, load, dir, V * kN, sg, quake);
     ratio = Math.max(ratio, h.ratio);
-    if (s.opts.shift && h.V !== 0 && h.cotHere > 0) eff[dir === 'y' ? 'dMx' : 'dMy'] = (Math.abs(h.V) * 0.9 * h.d * h.cotHere) / 2;
   }
+  // Mx va con Vy e My con Vx; nelle sezioni rotonde il taglio e' uno solo e a1 vale per entrambi
+  if (load.mid) for (const [M, V, dir] of [['Mx', 'Vy', 'y'], ['My', 'Vx', 'x']]) if (load[V] && !off.includes(M)) eff[M] = shiftedMoment(load, M, load[V] * kN, shear[round ? 'y' : dir]);
   const T = Math.abs(load.T || 0) * kNm;
   if (T > 0) {
     const tors = torsionOf(s, m);
@@ -248,16 +266,57 @@ function proportional(sec, N, Mx, My) {
   return { ...q, ratio: 1 / lo, ok: lo >= 1 - 1e-6, NR: lo * N };
 }
 
+/** Eccentricita' minima dei pilastri compressi, par. 4.1.2.3.4.2: e = max(l0/200; 20 mm). */
+export const minEccentricity = (mem, axis) => Math.max(20, (mem['L0' + axis] || mem.lp || 0) / 200);
+
+/** Vero se cambiando segno al momento attorno a x (o a y) la resistenza non cambia: sezione simmetrica rispetto al punto dei momenti. */
+function evenSection(m, axis) {
+  const [x0, y0] = m.ref, tol = 0.05, flip = axis === 'x' ? (p) => [p[0], 2 * y0 - p[1], p[2], p[3]] : (p) => [2 * x0 - p[0], p[1], p[2], p[3]], turn = (p) => [2 * x0 - p[0], 2 * y0 - p[1], p[2], p[3]];
+  const sets = [m.contours.flat().map(([x, y]) => [x, y, 0, 0]), m.bars.map((b) => [b.x, b.y, b.A, 0]), m.tendons.map((t) => [t.x, t.y, t.A, t.sp])];
+  const same = (f) => sets.every((l) => l.every((p) => { const q = f(p); return l.some((r) => r.every((v, i) => Math.abs(v - q[i]) <= tol)); }));
+  return same(flip) || same(turn);
+}
+
 /**
- * Terna di calcolo: eccentricita' minima, momenti del secondo ordine, trazione longitudinale dovuta
- * alla torsione (come sforzo normale di trazione, par. 4.1.2.3.6) e traslazione del momento [4.1.30].
+ * Pilastro compresso: i casi con l'eccentricita' minima, (N·ex; 0) e (0; N·ey), da confrontare con i momenti scritti
+ * senza mai sommarli. Il primo asse e' quello del momento scritto; nelle sezioni non simmetriche si provano i due segni.
+ */
+function minEccentricityCases(s, m, N, Mx, My) {
+  const k = kindOf(s), first = k.id !== 'deviata' ? k.axis : Math.abs(My) > Math.abs(Mx) ? 'y' : 'x', even = (m.even ||= { x: evenSection(m, 'x'), y: evenSection(m, 'y') });
+  return [first, first === 'x' ? 'y' : 'x'].flatMap((axis) => {
+    const e = minEccentricity(s.member, axis), sg = (axis === 'x' ? Mx : My) < 0 ? -1 : 1;
+    return (even[axis] ? [sg] : [sg, -sg]).map((q) => ({ N, Mx: axis === 'x' ? q * N * e : 0, My: axis === 'y' ? q * N * e : 0, note: 'e min', axis, e }));
+  });
+}
+
+/**
+ * Momenti di una sezione intermedia che nella deviata si provano anche con il valore basso, |M| - V·a1: il diagramma si
+ * trasla nel verso meno favorevole [4.1.30], e il momento piu' piccolo puo' essere il piu' gravoso quando comanda l'altro.
+ */
+const cutKeys = (s, eff) => (kindOf(s).id !== 'deviata' ? [] : ['Mx', 'My'].filter((k) => eff[k] && eff[k].add > 0));
+/** Valore basso con il segno di M: non scende sotto zero (oltre c'e' il lembo opposto) e «M massimo» non lo tocca. */
+const cutMoment = (load, q) => (load[q.key] < 0 ? -1 : 1) * Math.max(q.M - q.add, 0) || 0;
+/** Tutti i sottoinsiemi di un elenco; il primo e' vuoto. */
+const subsets = (keys) => keys.reduce((out, k) => [...out, ...out.map((q) => [...q, k])], [[]]);
+
+/**
+ * Terne di calcolo: momento in una sezione intermedia [4.1.30], eccentricita' minima, momenti del secondo ordine e
+ * trazione longitudinale dovuta alla torsione (come sforzo normale di trazione, par. 4.1.2.3.6). La prima ha i valori
+ * alti, |M| + V·a1; quelle con cut hanno il valore basso nei momenti indicati. Le resistenze a N costante formano un
+ * dominio convesso, quindi bastano i valori estremi.
  */
 function designActions(s, m, mat, load, eff) {
-  const mem = s.member, P = m.props, up = (M, d) => (d ? (M < 0 ? -1 : 1) * (Math.abs(M) + d) : M);
-  const N = load.N * kN - (eff.F || 0), Mx = up(load.Mx * kNm, eff.dMx), My = up(load.My * kNm, eff.dMy);
-  const out = [{ N, Mx, My, note: '' }], info = {};
+  const P = m.props, up = (k) => (eff[k] ? (load[k] < 0 ? -1 : 1) * eff[k].MEd : load[k] * kNm);
+  const N = load.N * kN - (eff.F || 0), info = {}, first = secondOrder(s, m, mat, N, up('Mx'), up('My'), info), at = (k, cut) => (cut.includes(k) ? cutMoment(load, eff[k]) : up(k));
+  const out = [first, ...subsets(cutKeys(s, eff)).slice(1).map((cut) => ({ ...secondOrder(s, m, mat, N, at('Mx', cut), at('My', cut), {}), cut }))];
+  if (N > 0 && P.A > 0 && s.member.type === 'pilastro') out.push(...minEccentricityCases(s, m, N, first.Mx, first.My));
+  return { list: out, info };
+}
+
+/** Terna con i momenti del secondo ordine, dove servono; in info i dati della snellezza. */
+function secondOrder(s, m, mat, N, Mx, My, info) {
+  const mem = s.member, P = m.props;
   if (N > 0 && P.A > 0) {
-    const col = mem.type === 'pilastro';
     let ax = Mx, ay = My;
     for (const [ax1, L0, I] of [['x', mem.L0x, P.Ixx], ['y', mem.L0y, P.Iyy]]) {
       if (!(L0 > 0)) continue;
@@ -286,17 +345,32 @@ function designActions(s, m, mat, load, eff) {
         else ay = (ay < 0 ? -1 : 1) * (Math.abs(ay) + N * e2);
       }
     }
-    if (ax !== Mx || ay !== My) out[0] = { N, Mx: ax, My: ay, note: '2° ordine' };
-    if (col) {
-      // eccentricita' minima (par. 4.1.2.3.4.2), una direzione per volta
-      const ex = Math.max(20, (mem.L0x || mem.lp || 0) / 200), ey = Math.max(20, (mem.L0y || mem.lp || 0) / 200);
-      if (Math.abs(ax) < N * ex && Math.abs(ay) < N * ey) {
-        out[0].drop = true;
-        out.push({ N, Mx: (ax < 0 ? -1 : 1) * N * ex, My: ay, note: 'e min' }, { N, Mx: ax, My: (ay < 0 ? -1 : 1) * N * ey, note: 'e min' });
-      }
-    }
+    if (ax !== Mx || ay !== My) return { N, Mx: ax, My: ay, note: '2° ordine' };
   }
-  return { list: out.filter((q) => !q.drop), info };
+  return { N, Mx, My, note: '' };
+}
+
+/** Verifica di una terna con il percorso di carico scelto: N costante oppure eccentricita' costante. */
+const resist = (s, sec, q) => (s.opts.path === 'e' && (q.N || q.Mx || q.My) ? proportional(sec, q.N, q.Mx, q.My) : sec.check(q.N, q.Mx, q.My));
+
+/**
+ * Lembo opposto in una sezione intermedia. Il diagramma dei momenti si trasla nel verso meno favorevole [4.1.30]: se V·a1
+ * supera |M|, da una parte il momento cambia segno e vale V·a1 - |M|. Si prova con lo stesso N; nella deviata l'altro
+ * momento puo' essere alto (first), basso (cut) oppure anche lui di segno opposto, e si provano tutte le combinazioni.
+ * Restituisce il caso peggiore, con i momenti che hanno cambiato segno in keys e quante prove ha fatto, oppure null.
+ */
+function oppositeSide(s, sec, load, eff, first) {
+  const flip = ['Mx', 'My'].filter((k) => eff[k] && eff[k].add > eff[k].M * (1 + 1e-9));
+  if (!flip.length || !Number.isFinite(first.Mx) || !Number.isFinite(first.My)) return null;
+  let best = null, tried = 0;
+  for (const keys of subsets(flip).slice(1)) for (const cut of subsets(cutKeys(s, eff).filter((k) => !keys.includes(k)))) {
+    const act = { N: first.N, Mx: first.Mx, My: first.My, cut };
+    for (const k of keys) act[k] = (load[k] < 0 ? 1 : -1) * (eff[k].add - eff[k].M);
+    for (const k of cut) act[k] = cutMoment(load, eff[k]);
+    const r = resist(s, sec, act); tried++;
+    if (!best || r.ratio > best.ratio * (1 + 1e-9)) best = { ...r, act, keys };
+  }
+  return { ...best, tried };
 }
 
 function flexCheck(s, m, sec, mat, load, eff = {}) {
@@ -304,10 +378,18 @@ function flexCheck(s, m, sec, mat, load, eff = {}) {
   let best = null;
   for (const q of list) {
     if (!Number.isFinite(q.Mx) || !Number.isFinite(q.My)) { best = { ratio: Infinity, ok: false, unstable: true, act: q }; break; }
-    const r = s.opts.path === 'e' && (q.N || q.Mx || q.My) ? proportional(sec, q.N, q.Mx, q.My) : sec.check(q.N, q.Mx, q.My);
-    if (!best || r.ratio > best.ratio) best = { ...r, act: q };
+    const r = resist(s, sec, q);
+    // vale il caso peggiore; a parita' con i momenti scritti si mostra l'eccentricita' minima
+    if (!best || r.ratio > best.ratio * (1 + 1e-9) || (q.note === 'e min' && best.act.note !== 'e min' && r.ratio >= best.ratio * (1 - 1e-9))) best = { ...r, act: q };
   }
-  return { ...best, stab: info };
+  return { ...best, stab: info, first: list[0] };
+}
+
+/** Che cosa mostrare di una verifica a flessione. Il coefficiente e' il piu' alto fra M/MRd e N/NRd: byN = comanda la compressione, e allora si mostra N. */
+function flexShown(s, sec, f, load) {
+  const M = f.act ? Math.hypot(f.act.Mx, f.act.My) : 0;
+  f.byN = s.opts.path !== 'e' && !f.outOfAxial && !f.pureAxial && f.MR > 0 && f.ratio === f.axial && M / f.MR < f.axial;
+  return f.outOfAxial || f.pureAxial || f.byN ? ['N', load.N, (f.NR ?? (load.N >= 0 ? sec.axialLimits().Nmax : sec.axialLimits().Nmin)) / kN] : ['M', M / kNm, (f.MR || 0) / kNm];
 }
 
 /** Descrizione del tipo di rottura. */
@@ -399,14 +481,13 @@ export function analyze(given, lock = {}) {
       const sec = ex ? accidental().sec : load.type === 'SLV' && secEl ? secEl : m.sec;
       L.sec = sec; L.mat = mat;
       const sh = ulsShear(s, m, mat, load), { round, later } = sh;
-      L.shear = sh.shear; L.torsion = sh.torsion;
+      L.shear = sh.shear; L.torsion = sh.torsion; L.moved = { Mx: sh.eff.Mx || null, My: sh.eff.My || null };
       const f = flexCheck(s, m, sec, mat, load, sh.eff);
       L.flex = f;
-      const M = f.act ? Math.hypot(f.act.Mx, f.act.My) : 0;
-      const q = add('flex', 'flex', kind.check, '4.1.2.3.4', f.ratio, 1, '<=', '', {
-        shown: f.outOfAxial || f.pureAxial ? ['N', load.N, (f.NR ?? (load.N >= 0 ? sec.axialLimits().Nmax : sec.axialLimits().Nmin)) / kN] : ['M', M / kNm, (f.MR || 0) / kNm],
-      });
-      q.ratio = f.ratio; q.ok = f.ratio <= 1 + 1e-9;
+      const flexItem = (id, label, ref, r, extra) => { const q = add('flex', id, label, ref, r.ratio, 1, '<=', '', { shown: flexShown(s, sec, r, load), ...extra }); q.ratio = r.ratio; q.ok = r.ratio <= 1 + 1e-9; };
+      flexItem('flex', kind.check, '4.1.2.3.4', f);
+      L.back = oppositeSide(s, sec, load, sh.eff, f.first);
+      if (L.back) flexItem('back', `${kind.check}, lembo opposto`, '[4.1.30]', L.back, { look: true });
       if (mem.type === 'pilastro' && load.type === 'SLV' && (mem.cd === 'A' || mem.cd === 'B') && load.N > 0) {
         add('flex', 'nu', 'Compressione normalizzata ν_{d}', '7.4.4.2.1', (load.N * kN) / (m.props.A * c.fcd), mem.cd === 'A' ? 0.55 : 0.65, '<=', '');
       }
@@ -420,11 +501,19 @@ export function analyze(given, lock = {}) {
       L.el = sv.el; L.crack = sv.crack; L.stages = sv.stages; L.state = cracks && cracks[index];
       for (const q of sv.items) add(...q);
     }
-    L.ratio = L.items.reduce((v, q) => Math.max(v, q.ratio), 0);
-    L.ok = L.items.every((q) => q.ok);
+    // il lembo opposto (look) non entra nel coefficiente: se non basta e il resto torna, la combinazione e' «da controllare»
+    const own = L.items.filter((q) => !q.look);
+    L.ratio = own.reduce((v, q) => Math.max(v, q.ratio), 0);
+    L.ok = own.every((q) => q.ok);
+    L.look = (L.ok && L.items.find((q) => q.look && !q.ok)) || null;
+    if (L.moved) R.warnings.push(...middleWarnings(s, L));
     R.loads.push(L);
   });
 
+  if (mem.type === 'pilastro' && R.loads.some((l) => l.flex && l.load.N > 0)) {
+    const no = ['x', 'y'].filter((a) => !(mem['L0' + a] > 0 || mem.lp > 0));
+    if (no.length) R.warnings.push(`l_{0${no.length === 2 ? '' : no[0]}} non è scritta: eccentricità minima${no.length === 2 ? '' : ` attorno a ${no[0]}`} calcolata con 20 mm.`);
+  }
   if (noBars) R.warnings.push('Nessuna armatura inserita: la sezione resiste solo per compressione eccentrica.');
   if (st.phi === null) {
     const rules = s.opts.details && mem.type !== 'generica', shear = R.loads.some((l) => l.shear && (l.load.Vy || l.load.Vx || l.load.T));
@@ -447,6 +536,22 @@ export function analyze(given, lock = {}) {
   }
   finish(R);
   return R;
+}
+
+/** Avvertenze delle combinazioni in una sezione intermedia: dati che non tornano e lembo opposto piu' sollecitato. */
+function middleWarnings(s, L) {
+  const { load, index, moved, back } = L, out = [], who = `Combinazione «${load.name || `${LOAD_TYPES[load.type].label} ${index + 1}`}», sezione intermedia`, off = kindOf(s).off;
+  if (!load.mid) return out;
+  for (const [M, V] of [['Mx', 'Vy'], ['My', 'Vx']]) {
+    const q = moved[M], sym = `M_{${M[1]}}`;
+    if (load[V] && off.includes(M)) out.push(`${who}: V_{${V[1]}} non aumenta nessun momento, perché ${sym} è escluso dal tipo di verifica. Se serve scegli «Pressoflessione deviata».`);
+    if (q && q.low) out.push(`${who}: «M massimo» è minore di ${sym}, quindi non è il massimo dell’elemento e non è considerato.`);
+  }
+  if (back && back.ratio > L.ratio * (1 + 1e-6)) {
+    const [high, low] = ratioPair(back.ratio, L.ratio), syms = back.keys.map((k) => `M_{${k[1]}}`), sums = ['Mx', 'My'].filter((k) => back.act[k]).map((k) => `M_{${k[1]}} = ${tM(back.act[k] / kNm)}`).join(' e ');
+    out.push(`${who}: V·a_{1} supera |${syms.join('| e |')}|, quindi il diagramma dei momenti traslato può tendere anche il lembo opposto, con ${sums}. Coefficiente ${high}, più alto di quello della combinazione (${low})${back.ratio > 1 + 1e-9 ? ': controlla le barre di quel lembo. A un appoggio di estremità, dove l’elemento finisce, questo conto può essere troppo severo.' : ', ma verificato.'}`);
+  }
+  return out;
 }
 
 /**
@@ -523,6 +628,8 @@ export function analyzeService(given, lock = {}) {
   });
   if (!m.bars.length) R.warnings.push('Nessuna armatura inserita: senza barre le fessure non si possono limitare.');
   if (s.opts.tension) R.warnings.push('Le tensioni sono calcolate con il calcestruzzo reagente a trazione. La Circolare (C4.1.2.2.5) lo trascura: togli l’opzione nei «Criteri di esercizio» per la verifica usuale.');
+  const gap = Math.max(0, ...R.loads.flatMap((L) => (L.stages || []).map((k) => hiddenGap(m, k))));
+  if (gap) R.warnings.push(`Fessure: in questa sezione sottile una barra della faccia opposta divide in due una distanza di ${fmt(gap / 10, 1)} cm fra barre tese. L’apertura può essere più piccola del giusto: controllala a mano con Δ_{sm} = 0,75·(h − x) [C4.1.10].`);
   deflectionChecks(s, m, R);
   finish(R);
   return R;
@@ -556,17 +663,20 @@ function finish(R) {
     const best = new Map();
     for (const q of items) { const o = best.get(q.id); if (!o || q.ratio > o.ratio) best.set(q.id, q); }
     const list = [...best.values()];
-    const firm = list.filter((q) => !q.advisory);
-    return { id, title, items: list, count: items.length, ratio: (firm.length ? firm : list).reduce((v, q) => Math.max(v, q.ratio), 0), ok: list.every((q) => q.ok || q.advisory), soft: !firm.length };
+    const firm = list.filter((q) => !q.advisory && !q.look), ok = list.every((q) => q.ok || q.advisory || q.look), look = (ok && list.find((q) => q.look && !q.ok)) || null;
+    return { id, title, items: list, count: items.length, ratio: look ? look.ratio : (firm.length ? firm : list).reduce((v, q) => Math.max(v, q.ratio), 0), ok, look, soft: !firm.length };
   }).filter((g) => g.items.length);
-  const hard = all.filter((q) => !q.advisory && q.group !== 'detail');
+  const hard = all.filter((q) => !q.advisory && !q.look && q.group !== 'detail');
   R.unmet = all.filter((q) => q.group === 'detail' && !q.advisory && !q.ok).sort((p, q) => q.ratio - p.ratio);
   R.governing = hard.reduce((b, q) => (!b || q.ratio > b.ratio ? q : b), null);
   R.ok = hard.every((q) => q.ok);
   R.failed = hard.filter((q) => !q.ok);
+  // tutto verificato tranne il lembo opposto di una sezione intermedia: l'esito e' «Da controllare»
+  R.look = (R.ok && all.filter((q) => q.look && !q.ok).reduce((b, q) => (!b || q.ratio > b.ratio ? q : b), null)) || null;
   // il coefficiente mostrato in grande riguarda la resistenza, la duttilita' ha il suo esito
   const res = hard.filter((q) => q.group !== 'duct');
-  R.ratio = res.reduce((v, q) => Math.max(v, q.ratio), 0);
+  R.lead = res.reduce((b, q) => (!b || q.ratio > b.ratio ? q : b), null);
+  R.ratio = R.lead ? Math.max(0, R.lead.ratio) : 0;
 }
 
 /** Peso di un giro di staffe del tratto, bracci interni e ganci compresi [kg]. */

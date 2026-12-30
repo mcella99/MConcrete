@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Curvatura della sezione in esercizio: Circolare 7/2019, C4.1.2.2.2. Si calcola la sezione interamente reagente
 // (stato 1), quella fessurata (stato 2) e il valore intermedio, che tiene conto del calcestruzzo teso fra le fessure.
 // Viscosita' con il modulo efficace Ecm / (1 + fi); ritiro come deformazione impressa al calcestruzzo reagente.

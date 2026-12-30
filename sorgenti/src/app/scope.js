@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Che cosa fa questa versione. Tre parti con la stessa sezione: «Sezione SLU» (resistenza a flessione retta,
 // pressoflessione retta e deviata, con il diagramma momento-curvatura), «SLE» (tensioni, fessurazione, curvatura e freccia
 // della trave) ed «Elementi»: una trave o un pilastro con la sua lunghezza, le staffe a tratti e la verifica con N, M e V.
@@ -29,7 +31,7 @@ export const partOf = (l) => (isService(l) ? 'sle' : 'slu');
 /** Voci chiuse della sezione: [chiave, nome]. */
 export const LOCKED = [
   ['torsion', 'Torsione'], ['ductility', 'Verifiche di duttilità'], ['confinement', 'Confinamento con le staffe'], ['seismic', 'Zone sismiche: CD"A", CD"B", SLV'],
-  ['existing', 'Strutture esistenti'], ['prestress', 'Precompressione'], ['onlyBars', 'Pali e gruppi di barre'],
+  ['existing', 'Strutture esistenti'], ['prestress', 'Precompressione'], ['onlyBars', 'Pali'],
 ].filter(([k]) => LOCK[k]);
 /** Che cosa manca ancora nella parte Elementi. */
 export const ELEMENTS = [['slender', 'Snellezza e secondo ordine'], ['capacity', 'Gerarchia trave–nodo–pilastro']].filter(([k]) => LOCK[k]).map(([, t]) => t);
@@ -59,9 +61,8 @@ export const isShut = (l) => skipLoad(l, LOCK);
 export function scoped(s, part = 'slu') {
   const q = { ...s }, out = [...(part === 'ele' ? [] : SHEAR), ...(LOCK.torsion ? ['T'] : [])];
   if (s.loads.some((l) => out.some((k) => l[k]))) q.loads = s.loads.map((l) => (out.some((k) => l[k]) ? { ...l, ...Object.fromEntries(out.map((k) => [k, 0])) } : l));
-  if (part !== 'ele') q.opts = { ...s.opts, shift: false };
   // negli elementi le staffe non scritte sono staffe che non ci sono: prima si prova con il solo calcestruzzo
-  else if (s.stirrups.phi === null) q.stirrups = { ...s.stirrups, phi: 0 };
+  if (part === 'ele' && s.stirrups.phi === null) q.stirrups = { ...s.stirrups, phi: 0 };
   if (LOCK.slender || LOCK.ductility) q.member = { ...s.member, ...(LOCK.slender ? { second: 'no' } : {}), ...(LOCK.ductility ? { base: false } : {}) };
   // lp e' la luce per le regole sismiche: la casella e' chiusa, quindi non deve entrare nell'eccentricita' minima
   if (LOCK.seismic) q.member = { ...q.member, cd: 'statico', lp: 0 };
@@ -71,7 +72,7 @@ export function scoped(s, part = 'slu') {
 /** Verifica di una sezione cosi' come la fa questa versione, in una delle tre parti. */
 export function verify(s, part = 'slu') {
   const sle = part === 'sle', q = scoped(s, part), R = sle ? analyzeService(q, LOCK) : analyze(q, part === 'ele' ? ELE_LOCK : SLU_LOCK), add = (t) => R.warnings.unshift(t);
-  R.part = part;
+  R.part = part; R.section = q;
   if (!R.warnings) return R;
   // con la freccia anche la parte SLE ha la sua trave, per il disegno in tre dimensioni
   if (sle) { if (R.defl && q.member.len > 0) R.element = elementOf(q, R); return R; }

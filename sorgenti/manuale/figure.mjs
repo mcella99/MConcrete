@@ -1,3 +1,5 @@
+// MConcrete. Copyright © 2026 Michele Cella. Licenza GNU GPL 3.0 o successiva, senza alcuna garanzia: vedi LICENSE.
+// Vale l'avvertenza di AVVERTENZA.md, termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0.
 // Disegni in SVG del documento «Calcoli svolti». Misure in mm della sezione, scala s in px/mm.
 export const F = (v, d = 2) => (Object.is(v, -0) || Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toLocaleString('it-IT', { minimumFractionDigits: d, maximumFractionDigits: d }).replace('-', '−');
 const INK = '#1b1d20', RED = '#c8322b', BLU = '#0b5fd0', ORA = '#ff6a13', CLS = '#efeae4', GRY = '#8b8f94';
