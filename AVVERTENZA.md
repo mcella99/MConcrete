@@ -10,4 +10,8 @@ Il programma può contenere errori. Chi lo usa deve controllare dati e risultati
 
 ## Responsabilità
 
-Il programma è gratuito e viene fornito così com'è, senza alcuna garanzia. Chi lo usa lo fa a proprio rischio e resta l'unico responsabile delle proprie scelte. Nei limiti consentiti dalla legge, l'autore non ha alcuna responsabilità, civile o penale, per errori, danni o altre conseguenze derivanti dall'uso del programma o dei suoi risultati.
+Il programma è gratuito e viene fornito così com'è, senza alcuna garanzia. Chi lo usa lo fa a proprio rischio e resta l'unico responsabile delle proprie scelte. Nei limiti consentiti dalla legge, l'autore non risponde di errori, danni o altre conseguenze derivanti dall'uso del programma o dei suoi risultati.
+
+## Licenza
+
+Questa avvertenza è un termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0 e va conservata nelle copie e nelle versioni modificate.

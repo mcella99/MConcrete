@@ -82,9 +82,16 @@ Legge i propri progetti (`.mconcrete`), i disegni `.dxf`, le combinazioni da Exc
 
 Ogni passaggio si può controllare in `Calcoli svolti MConcrete.pdf`, dentro lo zip da scaricare: i conti sono svolti a mano e messi accanto ai risultati del programma. Precisione, ipotesi e confronti con altri programmi sono descritti in [LEGGIMI.txt](LEGGIMI.txt). Le prove automatiche sono in [`sorgenti/test`](sorgenti/test).
 
+## Problemi noti
+
+- **Elementi:** la traslazione del momento per il taglio è spenta di partenza. Se M e V sono nella stessa sezione e i momenti non sono già traslati, attivala in «Criteri di calcolo»: senza, il coefficiente a flessione può risultare troppo basso.
+- **Pilastri:** vicino all'eccentricità minima il coefficiente può scendere di colpo mentre il momento cresce. Il valore più alto è a favore di sicurezza.
+
 ## Segnalare un errore
 
 Apri una segnalazione nella scheda **Issues** e indica versione, dati della sezione, risultato ottenuto e risultato atteso, con il modo in cui lo hai calcolato. Se alleghi un progetto `.mconcrete`, togli prima i nomi di committenti e opere: la pagina è pubblica.
+
+Non si danno pareri o verifiche su opere reali.
 
 ## Costruire il programma dai sorgenti
 
@@ -107,6 +114,8 @@ Codice e metodo di calcolo sono scritti da zero, sulla base delle NTC 2018 e del
 Copyright © 2026 Michele Cella.
 
 MConcrete è un software libero, distribuito con la [licenza GNU GPL](LICENSE), versione 3 o successiva: si può usare, copiare e modificare, ma chi distribuisce una versione modificata deve renderne disponibile il codice con la stessa licenza. È distribuito **senza alcuna garanzia**.
+
+L'[avvertenza](AVVERTENZA.md) è un termine aggiuntivo ai sensi dell'art. 7, lettere a) e b), della GPL 3.0 e va conservata nelle copie e nelle versioni modificate.
 
 ---
 
