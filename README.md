@@ -70,7 +70,7 @@ All'avvio MConcrete legge da GitHub se è uscita una versione nuova e, se c'è, 
 
 Legge i propri progetti (`.mconcrete`), i disegni `.dxf`, le combinazioni da Excel o CSV e i file `.slu` di VcaSlu.
 
-**In via di sviluppo**, chiusi con un lucchetto: torsione, snellezza e secondo ordine, verifiche di duttilità, confinamento con le staffe, zone sismiche (CD"A", CD"B" e combinazioni SLV), gerarchia delle resistenze, strutture esistenti, precompressione, pali e gruppi di barre. L'esito «Verificata» non li comprende.
+**In via di sviluppo**, chiusi con un lucchetto: torsione, snellezza e secondo ordine, verifiche di duttilità, confinamento con le staffe, zone sismiche (CD"A", CD"B" e combinazioni SLV), gerarchia delle resistenze, strutture esistenti, precompressione e pali. L'esito «Verificata» non li comprende.
 
 **Non calcola** nodi, pareti, piastre, punzonamento, vibrazioni ed effetti del fuoco.
 
